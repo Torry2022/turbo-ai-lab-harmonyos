@@ -11,7 +11,7 @@ import {
 import { GenerationSettings } from '../models/ChatTypes'
 import { ModelImportResult, ModelImportScanResult } from '../models/ImportedModelTypes'
 import { ModelProfile } from '../models/ModelProfile'
-import { modelInstallDirectory, isPinnedModelDownload } from '../utils/modelCatalog'
+import { modelInstallDirectory, modelDownloadRevision } from '../utils/modelCatalog'
 import { formatError } from '../utils/formatters'
 import { BuiltinModelInstallService } from './BuiltinModelInstallService'
 import { ModelDirectoryPreflightService } from './ModelDirectoryPreflightService'
@@ -122,12 +122,13 @@ export class ModelLifecycleService {
     let sourceRepository: string | undefined
     let sourceRevision: string | undefined
     const installed = profile.source === 'imported' ? undefined : this.installService.getInstalledDownloadSpec(profile)
-    if (installed !== undefined && isPinnedModelDownload(installed) &&
+    if (installed !== undefined &&
       this.normalizedPath(configPath) === this.normalizedPath(`${filesDir}/${installed.directoryName}/config.json`)) {
-      const repository = /^https:\/\/modelscope\.cn\/models\/([^/?#]+\/[^/?#]+)$/.exec(installed.sourceUrl)
-      if (repository !== null) {
+      const repository = /^https:\/\/(?:modelscope\.cn\/models|huggingface\.co|modelers\.cn\/models)\/([^/?#]+\/[^/?#]+)$/.exec(installed.sourceUrl)
+      const revision = modelDownloadRevision(installed)
+      if (repository !== null && revision.length > 0) {
         sourceRepository = repository[1]
-        sourceRevision = installed.files[0].url.substring(`${installed.sourceUrl}/resolve/`.length).split('/')[0]
+        sourceRevision = revision
       }
     }
     const configurationSha256 = identity.configurationSha256

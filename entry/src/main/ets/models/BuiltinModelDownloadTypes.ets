@@ -1,5 +1,10 @@
 export type CatalogModelType = 'chat' | 'decision' | 'rerank' | 'embedding'
 
+export interface ModelDownloadSource {
+  name: string
+  url: string
+}
+
 export interface BuiltinModelFileSpec {
   relativePath: string
   sizeBytes: number

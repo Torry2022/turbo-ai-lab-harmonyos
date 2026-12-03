@@ -55,39 +55,42 @@ console.log('PASS offline gallery status is consistent while retaining source-sp
 
 async function checkDownloadTaskRecovery() {
   const methods = ['restoreModelDownloadTask', 'saveModelDownloadTask', 'syncBuiltinModelInstallPartialProgress',
-    'openModelDownloadTask', 'discardModelDownloadTask', 'clearModelDownloadTask'];
+    'openModelDownloadTask', 'discardModelDownloadTask', 'clearModelDownloadTask', 'setDownloadSources'];
   const code = ts.transpileModule('class DownloadTask {\n' + viewClass.members
     .filter(node => methods.includes(node.name?.getText(viewAst)))
     .map(node => node.getText(viewAst)).join('\n') + '\n}', {
     compilerOptions: { target: ts.ScriptTarget.ES2020 }
   }).outputText;
-  let pendingId = '';
-  let storedId = '';
+  const pending = new Map();
+  const saved = new Map();
   const store = {
-    getSync: () => storedId,
-    put: async (_key, value) => { pendingId = value; },
-    flush: async () => { storedId = pendingId; }
+    getSync: (key, fallback) => saved.get(key) ?? fallback,
+    put: async (key, value) => { pending.set(key, value); },
+    flush: async () => { for (const [key, value] of pending) saved.set(key, value); }
   };
   const DownloadTask = vm.runInNewContext(code + '\nDownloadTask', {
     preferences: { getPreferencesSync: () => store },
     calculateDownloadProgress: (bytes, total) => bytes / total * 100
   });
-  const spec = { id: 'fixture', displayName: 'Fixture', totalBytes: 100 };
+  const spec = { id: 'fixture', displayName: 'Fixture', sourceName: 'Hugging Face',
+    sourceUrl: 'https://huggingface.co/MNN/fixture', totalBytes: 100 };
   let savedBytes = 37;
   const makeView = () => Object.assign(new DownloadTask(), {
     context: {}, builtinModelInstallDownloadedBytes: 0, builtinModelInstallFileName: '',
-    modelCatalogService: { findMarketItem: id => id === spec.id ? spec : undefined, findInstallItem: () => undefined },
+    modelCatalogService: { findDownloadItem: (id, url) => id === spec.id && url === spec.sourceUrl ? spec : undefined,
+      downloadSources: () => [{ name: 'Hugging Face', url: spec.sourceUrl }] },
     builtinModelInstallService: {
       existingPartialDownloadBytes: async () => savedBytes,
       clearPartialDownload: async () => { savedBytes = 0; }
     },
     notify() {}, toastCallback() {}
   });
-  await makeView().saveModelDownloadTask(spec.id);
+  await makeView().saveModelDownloadTask(spec.id, spec.sourceUrl);
   const reopened = makeView();
   reopened.restoreModelDownloadTask(reopened.context);
   await Promise.resolve();
   assert.equal(reopened.modelDownloadTaskActive, true);
+  assert.equal(reopened.builtinModelInstallSelectedSource, spec.sourceUrl);
   assert.equal(reopened.builtinModelInstallCanceled, true);
   assert.ok(!reopened.builtinModelInstalling && !reopened.showBuiltinModelInstallDialog);
   assert.equal(reopened.builtinModelInstallDownloadedBytes, 37);

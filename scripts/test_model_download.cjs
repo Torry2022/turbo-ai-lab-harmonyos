@@ -77,7 +77,7 @@ function load(filename) {
       const hash = createHash('sha256');
       return { update: async blob => { hash.update(blob.data); }, digest: async () => ({data: hash.digest()}) };
     } };
-    if (name === '@ohos.util') return { TextEncoder: class { encodeInto(text) { return new TextEncoder().encode(text); } } };
+    if (name === '@ohos.util') return { TextEncoder: class { encodeInto(text) { return text.length > 0 ? new TextEncoder().encode(text) : undefined; } } };
     if (name.startsWith('.')) return load(path.resolve(path.dirname(filename), name + '.ets'));
     return sdkStub;
   };
@@ -116,6 +116,27 @@ function checkpoint(target, file, bytes = 4, validator = '"v1"') {
     assert.equal(await installer.isCatalogItemInstalled(filesDir, item), true);
     fs.writeFileSync(installedConfig, config.replace('low', 'new').replace(/\n/g, '\r\n'));
     assert.equal(await installer.isCatalogItemInstalled(filesDir, item), false);
+  });
+  await check('switching sources ignores same-size files and checkpoints from the previous provider', async ({ installer }) => {
+    const directoryName = 'two-sources';
+    const modelDir = path.join(temporary, directoryName);
+    fs.mkdirSync(modelDir, { recursive: true });
+    const url = 'https://modelscope.cn/models/MNN/Fixture/resolve/' + 'a'.repeat(40) + '/weight.bin';
+    const fromModelScope = { ...spec, directoryName, files: [{ relativePath: 'weight.bin', sizeBytes: 8, url }] };
+    const fromHf = { ...fromModelScope, files: [
+      { ...fromModelScope.files[0], url: url.replace('modelscope.cn/models', 'huggingface.co') }
+    ] };
+    const target = path.join(modelDir, 'weight.bin');
+    fs.writeFileSync(target, 'ABCDEFGH');
+    checkpoint(target + '.part', fromModelScope.files[0]);
+    assert.equal(await installer.existingPartialDownloadBytes(temporary, fromModelScope), 8);
+    assert.equal(await installer.existingPartialDownloadBytes(temporary, fromHf), 0);
+    reply = { code: 200, body: 'IJKLMNOP' };
+    await installer.installCatalogItem({ filesDir: temporary }, fromHf, () => {});
+    assert.equal(requests[0].options.header.Range, 'bytes=0-7');
+    assert.equal(fs.readFileSync(target, 'utf8'), 'IJKLMNOP');
+    assert.equal(await installer.existingPartialDownloadBytes(temporary, fromHf), 8);
+    assert.equal(await installer.existingPartialDownloadBytes(temporary, fromModelScope), 0);
   });
   await check('trusted SHA-256 is verified after download', async ({ target, file, download }) => {
     file.sha256 = createHash('sha256').update('ABCDEFGH').digest('hex');

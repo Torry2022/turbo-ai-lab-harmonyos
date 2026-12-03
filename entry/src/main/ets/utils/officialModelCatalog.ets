@@ -1,9 +1,11 @@
-import { BuiltinModelFileSpec, CatalogGenerationDefaults, ModelCatalogItem } from '../models/BuiltinModelDownloadTypes'
+import { BuiltinModelFileSpec, CatalogGenerationDefaults, ModelCatalogItem, ModelDownloadSource } from '../models/BuiltinModelDownloadTypes'
 import { catalogCapabilityLabels, modelCatalogBrand } from './modelCatalog'
 import { ModelFileSnapshot, inferSupportsImageFromLlmConfig, validateModelDirectorySnapshot } from './modelCompatibility'
 
 interface OfficialModelSource {
   ModelScope?: string
+  HuggingFace?: string
+  Modelers?: string
 }
 
 interface OfficialModelEntry {
@@ -23,6 +25,7 @@ interface OfficialMarket {
 export interface OfficialCatalog {
   version: number
   items: ModelCatalogItem[]
+  alternateSources: Record<string, ModelDownloadSource[]>
 }
 
 interface ModelScopeFile {
@@ -90,6 +93,7 @@ export function parseOfficialModelCatalog(text: string, existing: ModelCatalogIt
   }
   let validEntries = 0
   const items: ModelCatalogItem[] = []
+  const alternateSources: Record<string, ModelDownloadSource[]> = {}
   const knownSources = existing.map((item: ModelCatalogItem) => item.sourceUrl.toLowerCase())
   const directories = existing.map((item: ModelCatalogItem) => item.directoryName.toLowerCase())
   for (const entry of parsed.models) {
@@ -100,7 +104,6 @@ export function parseOfficialModelCatalog(text: string, existing: ModelCatalogIt
     const directoryName = repo.split('/')[1]
     if (directoryName === '.' || directoryName === '..') continue
     const sourceUrl = `${MODEL_SCOPE_ROOT}${repo}`
-    if (knownSources.includes(sourceUrl.toLowerCase()) || directories.includes(directoryName.toLowerCase())) continue
     const tags: string[] = Array.isArray(entry.tags) ? entry.tags.filter((tag: string) => typeof tag === 'string') : []
     const embedding = tags.includes('Embedding') || /^(?:bge|gte)[-_]/i.test(directoryName) || /embedding/i.test(directoryName)
     if (tags.includes('ImageGen') || tags.includes('AudioGen') || tags.includes('NPU') ||
@@ -108,6 +111,13 @@ export function parseOfficialModelCatalog(text: string, existing: ModelCatalogIt
       (tags.includes('Audio') && !tags.includes('Vision')) || (tags.includes('Video') && !tags.includes('Vision')) ||
       /^(?:mobilellm-\d+(?:\.\d+)?[mb]|codegeex2-\d+(?:\.\d+)?b)-mnn$/i.test(directoryName) ||
       (!embedding && /(?:rerank|guard|omni|diffusion|qnn|eagle|dflash|(?:^|-)base(?:-|$))/i.test(directoryName))) continue
+    const sources: ModelDownloadSource[] = []
+    const huggingFace = entry.sources.HuggingFace ?? ''
+    const modelers = entry.sources.Modelers ?? ''
+    if (validDownloadRepo(huggingFace)) sources.push({ name: 'Hugging Face', url: `https://huggingface.co/${huggingFace}` })
+    if (validDownloadRepo(modelers)) sources.push({ name: '魔乐', url: `https://modelers.cn/models/${modelers}` })
+    if (sources.length > 0) alternateSources[sourceUrl.toLowerCase()] = sources
+    if (knownSources.includes(sourceUrl.toLowerCase()) || directories.includes(directoryName.toLowerCase())) continue
     const displayName = directoryName.replace(/-mnn$/i, '')
     const id = `official-${directoryName.toLowerCase()}`
     if (existing.some((item: ModelCatalogItem) => item.id === id)) continue
@@ -129,15 +139,27 @@ export function parseOfficialModelCatalog(text: string, existing: ModelCatalogIt
     directories.push(directoryName.toLowerCase())
   }
   if (validEntries === 0) throw new Error('官方目录没有有效的模型条目')
-  return { version, items }
+  return { version, items, alternateSources }
 }
 
 export function officialModelRepo(item: ModelCatalogItem): string {
   const repo = item.sourceUrl.startsWith(MODEL_SCOPE_ROOT) ? item.sourceUrl.substring(MODEL_SCOPE_ROOT.length) : ''
-  if (!DOWNLOAD_REPO_PATTERN.test(repo) || repo.split('/').some((part: string) => part === '.' || part === '..')) {
+  if (!validDownloadRepo(repo)) {
     throw new Error('模型的魔搭仓库地址无效')
   }
   return repo
+}
+
+export function validDownloadRepo(repo: string): boolean {
+  return typeof repo === 'string' && DOWNLOAD_REPO_PATTERN.test(repo) &&
+    !repo.split('/').some((part: string) => part === '.' || part === '..')
+}
+
+export function isModelPackageFile(path: string): boolean {
+  if (!safePath(path)) return false
+  const name = path.split('/').pop() ?? ''
+  return /^(?:config\.json|llm_config\.json|merges\.txt|vocab\.json|sentencepiece\.bpe\.model|tokenizer.*)$/.test(name) ||
+    /\.(?:mnn|mnn\.weight|bin|mtok)$/.test(name)
 }
 
 function safePath(path: string): boolean {
@@ -146,7 +168,7 @@ function safePath(path: string): boolean {
 }
 
 export function parseOfficialRepoFiles(text: string, repo: string): OfficialRepoFiles {
-  if (!DOWNLOAD_REPO_PATTERN.test(repo) || repo.split('/').some((part: string) => part === '.' || part === '..')) {
+  if (!validDownloadRepo(repo)) {
     throw new Error('模型仓库名称无效')
   }
   const response = JSON.parse(text) as ModelScopeFilesResponse
@@ -164,9 +186,7 @@ export function parseOfficialRepoFiles(text: string, repo: string): OfficialRepo
   const files: BuiltinModelFileSpec[] = []
   for (const file of data.Files) {
     if (file.Type !== 'blob' || typeof file.Path !== 'string') continue
-    const name = file.Path.split('/').pop() ?? ''
-    if (!/^(?:config\.json|llm_config\.json|merges\.txt|vocab\.json|sentencepiece\.bpe\.model|tokenizer.*)$/.test(name) &&
-      !/\.(?:mnn|mnn\.weight|bin|mtok)$/.test(name)) continue
+    if (!isModelPackageFile(file.Path.split('/').pop() ?? '')) continue
     if (!safePath(file.Path) || !Number.isSafeInteger(file.Size) || file.Size <= 0 ||
       files.some((item: BuiltinModelFileSpec) => item.relativePath === file.Path)) {
       throw new Error('魔搭模型文件路径或大小无效')
@@ -185,6 +205,115 @@ export function parseOfficialRepoFiles(text: string, repo: string): OfficialRepo
   }
   files.sort((a: BuiltinModelFileSpec, b: BuiltinModelFileSpec) => a.relativePath.localeCompare(b.relativePath))
   return { revision, files }
+}
+
+interface HuggingFaceRevision {
+  sha: string
+}
+
+interface HuggingFaceFile {
+  type: string
+  path: string
+  size: number
+  lfs?: HuggingFaceLfs
+}
+
+interface HuggingFaceLfs {
+  oid?: string
+  size?: number
+}
+
+interface ModelersFile {
+  type: string
+  path: string
+  size: number
+  etag?: string
+}
+
+interface ModelersCommit {
+  commit_sha?: string
+}
+
+interface ModelersLastCommit {
+  commit?: ModelersCommit
+}
+
+interface ModelersTree {
+  tree?: ModelersFile[]
+  last_commit?: ModelersLastCommit
+}
+
+interface ModelersResponse {
+  data?: ModelersTree
+}
+
+type CatalogRead = (url: string) => Promise<string>
+
+export async function resolveAlternateRepoFiles(sourceUrl: string, read: CatalogRead): Promise<OfficialRepoFiles> {
+  const huggingFace = sourceUrl.startsWith('https://huggingface.co/')
+  const prefix = huggingFace ? 'https://huggingface.co/' : 'https://modelers.cn/models/'
+  const repo = sourceUrl.startsWith(prefix) ? sourceUrl.substring(prefix.length) : ''
+  if (!validDownloadRepo(repo)) throw new Error('模型仓库地址无效')
+  const files: BuiltinModelFileSpec[] = []
+  let revision: string
+  if (huggingFace) {
+    const api = `https://huggingface.co/api/models/${repo}`
+    const metadata = JSON.parse(await read(api)) as HuggingFaceRevision
+    revision = checkedAlternateRevision(metadata.sha)
+    const tree = JSON.parse(await read(`${api}/tree/${revision}?recursive=true`)) as HuggingFaceFile[]
+    if (!Array.isArray(tree)) throw new Error('Hugging Face 文件清单无效')
+    for (const file of tree) {
+      if (file.type !== 'file') continue
+      addAlternateFile(files, file.path, file.lfs?.size ?? file.size, file.lfs?.oid,
+        `${sourceUrl}/resolve/${revision}`)
+    }
+  } else {
+    const api = `https://modelers.cn/api/v1/file/${repo}?path=`
+    const data = (JSON.parse(await read(api)) as ModelersResponse).data
+    revision = checkedAlternateRevision(data?.last_commit?.commit?.commit_sha)
+    const root = `https://modelers.cn/coderepo/web/v1/file/${repo}/${revision}/media`
+    await collectModelersFiles(data?.tree, api, root, '', files, read)
+  }
+  if (!files.some((file: BuiltinModelFileSpec) => file.relativePath === 'config.json') ||
+    !files.some((file: BuiltinModelFileSpec) => file.relativePath === 'llm_config.json')) {
+    throw new Error('模型仓库缺少 config.json 或 llm_config.json')
+  }
+  files.sort((a: BuiltinModelFileSpec, b: BuiltinModelFileSpec) => a.relativePath.localeCompare(b.relativePath))
+  return { revision, files }
+}
+
+function checkedAlternateRevision(revision?: string): string {
+  if (typeof revision !== 'string' || !/^[a-f0-9]{40}$/i.test(revision)) {
+    throw new Error('模型仓库未返回有效的提交版本')
+  }
+  return revision
+}
+
+function addAlternateFile(files: BuiltinModelFileSpec[], path: string, size: number, hash: string | undefined,
+  root: string): void {
+  if (typeof path !== 'string' || !isModelPackageFile(path.split('/').pop() ?? '')) return
+  if (!safePath(path) || !Number.isSafeInteger(size) || size <= 0 ||
+    files.some((file: BuiltinModelFileSpec) => file.relativePath === path)) {
+    throw new Error('模型仓库文件路径或大小无效')
+  }
+  const digest = typeof hash === 'string' ? hash.replace(/^sha256:/i, '') : ''
+  files.push({ relativePath: path, sizeBytes: size, url: `${root}/${path}`,
+    sha256: /^[a-f0-9]{64}$/i.test(digest) ? digest.toLowerCase() : undefined })
+}
+
+async function collectModelersFiles(tree: ModelersFile[] | undefined, api: string, root: string,
+  directory: string, files: BuiltinModelFileSpec[], read: CatalogRead): Promise<void> {
+  if (!Array.isArray(tree)) throw new Error('魔乐文件清单无效')
+  const prefix = directory.length > 0 ? `${directory}/` : ''
+  for (const file of tree) {
+    if (!safePath(file.path) || !file.path.startsWith(prefix) || file.path.substring(prefix.length).includes('/')) continue
+    if (file.type === 'file') {
+      addAlternateFile(files, file.path, file.size, file.etag, root)
+    } else if (file.type === 'dir' && file.path.split('/').length <= 5) {
+      const child = JSON.parse(await read(`${api}${encodeURIComponent(file.path)}`)) as ModelersResponse
+      await collectModelersFiles(child.data?.tree, api, root, file.path, files, read)
+    }
+  }
 }
 
 export function resolveOfficialCatalogItem(
@@ -215,7 +344,7 @@ export function resolveOfficialCatalogItem(
   let totalBytes = 0
   files.forEach((file: BuiltinModelFileSpec) => { totalBytes += file.sizeBytes })
   return { id: item.id, modelId: item.modelId, modelType: item.modelType, directoryName: item.directoryName,
-    displayName: item.displayName, shortName: item.shortName, description: item.description,
+    variantGroup: item.variantGroup, variantLabel: item.variantLabel, displayName: item.displayName, shortName: item.shortName, description: item.description,
     provider: item.provider, sourceName: item.sourceName, sourceUrl: item.sourceUrl,
     recommended: item.recommended, minAppVersionCode: item.minAppVersionCode, files, totalBytes, supportsImage,
     capabilities: item.modelType === 'embedding' ? ['向量'] : supportsImage ? ['对话', '图像理解', ...catalogCapabilityLabels(item.capabilities).filter((value: string) => value !== '对话' && value !== '图像理解')] :

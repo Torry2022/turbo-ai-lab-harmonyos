@@ -40,7 +40,7 @@ export class ModelIdentityService {
     const result: ModelFileMetadata[] = []
     for (const name of await fs.listFile(directory)) {
       if (name.endsWith('.part') || name.endsWith('.part.meta') || name.endsWith('.part.range') ||
-        name.endsWith('.tmp') || name === '.git') continue
+        name.endsWith('.download-origin') || name.endsWith('.tmp') || name === '.git') continue
       const path = `${directory}/${name}`
       const stat = await fs.stat(path)
       if (stat.isDirectory()) {

@@ -126,7 +126,7 @@ export class BuiltinModelInstallService {
     for (let index = 0; index < spec.files.length; index++) {
       const file = spec.files[index]
       const targetPath = this.filePath(filesDir, spec, file)
-      if (await this.isInstalledFile(targetPath, file)) {
+      if (await this.canReuseDownloadedFile(targetPath, file)) {
         completedBytes += file.sizeBytes
         continue
       }
@@ -172,13 +172,14 @@ export class BuiltinModelInstallService {
       this.throwIfCanceled()
       const file = spec.files[index]
       const targetPath = this.filePath(context.filesDir, spec, file)
-      if (await this.isInstalledFile(targetPath, file)) {
+      if (await this.canReuseDownloadedFile(targetPath, file)) {
         await this.cleanupPartialFiles(targetPath)
         completedBytes += file.sizeBytes
         this.emitProgress(spec, file, completedBytes, 0, onProgress, '已存在，跳过')
         continue
       }
 
+      await this.ensureDir(targetPath.substring(0, targetPath.lastIndexOf('/')))
       const tempPath = `${targetPath}.part`
       const partialBytes = (await this.readCheckpoint(tempPath, file)).bytes
       this.emitProgress(spec, file, completedBytes, partialBytes, onProgress, partialBytes > 0 ? '继续下载' : '开始下载')
@@ -194,10 +195,13 @@ export class BuiltinModelInstallService {
       if (!await this.isCompleteFile(tempPath, file.sizeBytes)) {
         throw new Error(`${file.relativePath} 下载不完整`)
       }
+      // Invalidate any previous origin before replacing the file, including on interrupted installs.
+      await this.writeDownloadMetadata(`${targetPath}.download-origin`, 'pending')
       if (await this.exists(targetPath)) {
         await fs.unlink(targetPath)
       }
       await fs.rename(tempPath, targetPath)
+      await this.writeDownloadMetadata(`${targetPath}.download-origin`, file.url)
       await this.cleanupPartialFiles(targetPath)
       completedBytes += file.sizeBytes
       this.emitProgress(spec, file, completedBytes, 0, onProgress, '下载完成')
@@ -247,7 +251,8 @@ export class BuiltinModelInstallService {
         'Accept': 'application/octet-stream',
         'Accept-Encoding': 'identity'
       }
-      const pinned = /\/resolve\/[0-9a-f]{40}\//i.test(file.url)
+      const pinned = /\/resolve\/[0-9a-f]{40}\//i.test(file.url) ||
+        /^https:\/\/modelers\.cn\/coderepo\/web\/v1\/file\/[^/]+\/[^/]+\/[a-f0-9]{40}\/media\//i.test(file.url)
       // A pinned file with a trusted digest can verify bytes across CDN replicas with different ETags.
       const useDigestForIdentity = pinned && file.sha256 !== undefined
       const useRange = start === 0 || pinned || checkpoint.validator.length > 0
@@ -320,7 +325,8 @@ export class BuiltinModelInstallService {
     try {
       const saved = JSON.parse(await fs.readText(`${path}.meta`)) as DownloadCheckpoint
       const stat = await fs.stat(path)
-      const pinned = /\/resolve\/[0-9a-f]{40}\//i.test(file.url)
+      const pinned = /\/resolve\/[0-9a-f]{40}\//i.test(file.url) ||
+        /^https:\/\/modelers\.cn\/coderepo\/web\/v1\/file\/[^/]+\/[^/]+\/[a-f0-9]{40}\/media\//i.test(file.url)
       if (saved.url === file.url && saved.size === file.sizeBytes && saved.sha256 === file.sha256 &&
         Number.isSafeInteger(saved.bytes) && saved.bytes >= 0 && saved.bytes <= file.sizeBytes &&
         stat.isFile() && stat.size >= saved.bytes && typeof saved.validator === 'string' &&
@@ -331,16 +337,20 @@ export class BuiltinModelInstallService {
   }
 
   private async writeCheckpoint(path: string, checkpoint: DownloadCheckpoint): Promise<void> {
-    const temp = `${path}.meta.tmp`
+    await this.writeDownloadMetadata(`${path}.meta`, JSON.stringify(checkpoint))
+  }
+
+  private async writeDownloadMetadata(path: string, value: string): Promise<void> {
+    const temp = `${path}.tmp`
     const output = fs.openSync(temp, fs.OpenMode.WRITE_ONLY | fs.OpenMode.CREATE | fs.OpenMode.TRUNC)
     try {
       const encoder = new util.TextEncoder()
-      this.writeAll(output.fd, encoder.encodeInto(JSON.stringify(checkpoint)).buffer as ArrayBuffer)
+      this.writeAll(output.fd, encoder.encodeInto(value).buffer as ArrayBuffer)
       fs.fsyncSync(output.fd)
     } finally {
       fs.closeSync(output)
     }
-    await fs.rename(temp, `${path}.meta`)
+    await fs.rename(temp, path)
   }
 
   private writeAll(fd: number, bytes: ArrayBuffer): void {
@@ -436,6 +446,13 @@ export class BuiltinModelInstallService {
     }
     const stat = await fs.stat(path)
     return stat.isFile() && stat.size === sizeBytes
+  }
+
+  private async canReuseDownloadedFile(path: string, file: BuiltinModelFileSpec): Promise<boolean> {
+    if (!await this.isInstalledFile(path, file)) return false
+    const origin = `${path}.download-origin`
+    if (!await this.exists(origin)) return file.url.startsWith('https://modelscope.cn/models/')
+    return (await fs.readText(origin)) === file.url
   }
 
   private async isInstalledFile(path: string, file: BuiltinModelFileSpec): Promise<boolean> {

@@ -40,13 +40,16 @@ assert.ok(formatError(diagnostic).includes('Operation timeout'));
 assert.ok(!formatDownloadError(diagnostic).includes('2300028'));
 assert.ok(!formatDownloadError(diagnostic).includes('Operation timeout'));
 const dialog = fs.readFileSync(path.join(__dirname, '../entry/src/main/ets/components/BuiltinModelInstallDialog.ets'), 'utf8');
-const primary = dialog.match(/Button\((this\.viewModel\.builtinModelInstalling \? '下载中\.\.\.'[^\n]+)\)/)[1];
+const primary = dialog.match(/Button\((this\.viewModel\.builtinModelInstalling \? '下载中\.\.\.'[\s\S]+?)\)\s*\.attributeModifier/)[1];
 const label = vm.runInNewContext(`(viewModel) => ${primary.replaceAll('this.viewModel', 'viewModel')}`);
 const idle = { builtinModelInstalling: false, builtinModelInstallCanceled: false,
-  builtinModelInstallError: '', builtinModelInstallDownloadedBytes: 0 };
+  builtinModelInstallError: '', builtinModelInstallDownloadedBytes: 0,
+  modelDownloadTaskActive: false, downloadSourceChanged: () => false };
 assert.equal(label(idle), '下载并安装');
 assert.equal(label({ ...idle, builtinModelInstalling: true }), '下载中...');
 assert.equal(label({ ...idle, builtinModelInstallCanceled: true }), '继续下载');
 assert.equal(label({ ...idle, builtinModelInstallError: '连接中断' }), '继续下载');
 assert.equal(label({ ...idle, builtinModelInstallDownloadedBytes: 403 }), '继续下载');
+assert.equal(label({ ...idle, modelDownloadTaskActive: true, downloadSourceChanged: () => true }), '从新来源下载');
+assert.equal(label({ ...idle, downloadSourceChanged: () => true }), '下载并安装');
 console.log('PASS download error presentation, diagnostics and resume button states');

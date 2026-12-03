@@ -17,15 +17,22 @@ import {
   ModelProfile
 } from '../models/ModelProfile'
 
-export function isPinnedModelDownload(spec: BuiltinModelDownloadSpec): boolean {
-  if (spec.files.length === 0) return false
-  const prefix = `${spec.sourceUrl}/resolve/`
+export function modelDownloadRevision(spec: BuiltinModelDownloadSpec): string {
+  if (spec.files.length === 0) return ''
+  const modelers = spec.sourceUrl.startsWith('https://modelers.cn/models/')
+  const prefix = modelers ?
+    `https://modelers.cn/coderepo/web/v1/file/${spec.sourceUrl.substring('https://modelers.cn/models/'.length)}/` :
+    `${spec.sourceUrl}/resolve/`
   const firstUrl = spec.files[0].url
-  if (!firstUrl.startsWith(prefix)) return false
+  if (!firstUrl.startsWith(prefix)) return ''
   const revision = firstUrl.substring(prefix.length).split('/')[0]
-  if (!/^[a-f0-9]{40}$/i.test(revision)) return false
-  return spec.files.every((file: BuiltinModelFileSpec) =>
-    file.url === `${prefix}${revision}/${file.relativePath}`)
+  if (!/^[a-f0-9]{40}$/i.test(revision)) return ''
+  const root = `${prefix}${revision}${modelers ? '/media' : ''}/`
+  return spec.files.every((file: BuiltinModelFileSpec) => file.url === `${root}${file.relativePath}`) ? revision : ''
+}
+
+export function isPinnedModelDownload(spec: BuiltinModelDownloadSpec): boolean {
+  return modelDownloadRevision(spec).length > 0
 }
 
 const CATALOG_SCHEMA_VERSION: number = 1
@@ -282,12 +289,14 @@ function validateInstalledItem(item: ModelCatalogItem): void {
   requireCondition(isSafeDirectoryName(item.directoryName), `已安装模型目录无效：${item.id}`)
   requireCondition(isNonEmptyString(item.displayName), `已安装模型名称无效：${item.id}`)
   requireCondition(Array.isArray(item.files) && item.files.length > 0, `已安装模型文件列表无效：${item.id}`)
+  const alternate = /^https:\/\/(?:huggingface\.co|modelers\.cn\/models)\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(item.sourceUrl) &&
+    isPinnedModelDownload(item)
   for (let index = 0; index < item.files.length; index++) {
     const file = item.files[index]
     requireCondition(isSafeRelativePath(file.relativePath), `已安装模型文件路径无效：${item.id}`)
     requireCondition(file.sha256 === undefined || (typeof file.sha256 === 'string' && /^[a-f0-9]{64}$/i.test(file.sha256)), '模型文件校验值无效')
     requireCondition(Number.isInteger(file.sizeBytes) && file.sizeBytes > 0, `已安装模型文件大小无效：${item.id}`)
-    requireCondition(file.url.startsWith(`${MODELSCOPE_BASE_URL}/`), `已安装模型文件来源无效：${item.id}`)
+    requireCondition(alternate || file.url.startsWith(`${MODELSCOPE_BASE_URL}/`), `已安装模型文件来源无效：${item.id}`)
   }
   if (item.runtime !== undefined) {
     validateRuntime(item.id, item.runtime)

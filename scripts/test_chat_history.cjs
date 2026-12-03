@@ -2046,6 +2046,7 @@ add('model identity separates configuration contents from file metadata and excl
   assert.equal(first.configurationSha256,crypto.createHash('sha256').update(JSON.stringify([config,llm])).digest('hex'));
   assert.equal(first.fileManifestSha256.length,64);
   fs.writeFileSync(path.join(folder,'leftover.part'),'partial');
+  fs.writeFileSync(path.join(folder,'llm.mnn.download-origin'),'https://huggingface.co/MNN/Test');
   assert.equal((await service.read(path.join(folder,'config.json'))).fileManifestSha256,first.fileManifestSha256);
   fs.writeFileSync(path.join(folder,'llm.mnn'),'weights-b');fs.utimesSync(path.join(folder,'llm.mnn'),1000,1000);
   const changed=await service.read(path.join(folder,'config.json'));

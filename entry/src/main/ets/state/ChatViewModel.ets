@@ -33,6 +33,7 @@ import { ImportedModelDraft } from '../models/ImportedModelTypes'
 import {
   CatalogModelType,
   BuiltinModelDownloadSpec,
+  ModelDownloadSource,
   BuiltinModelInstallProgress,
   MODEL_CATALOG_FILTER_ALL,
   ModelCatalogItem,
@@ -174,6 +175,8 @@ export class ChatViewModel {
   builtinModelInstallFileName: string = ''
   builtinModelInstallModelName: string = ''
   builtinModelInstallSourceName: string = 'ModelScope'
+  builtinModelInstallSources: ModelDownloadSource[] = []
+  builtinModelInstallSelectedSource: string = ''
   builtinModelInstallDownloadedBytes: number = 0
   builtinModelInstallTotalBytes: number = 0
   builtinModelInstallError: string = ''
@@ -1400,7 +1403,7 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
     this.autoLoadAfterInstall = (item.modelType ?? 'chat') === 'chat' && item.modelId === this.selectedModelId
     this.showModelMarketDialog = false
     this.openBuiltinModelInstallDialog(item, this.autoLoadAfterInstall)
-    this.startBuiltinModelInstall()
+    if (this.builtinModelInstallSources.length < 2) this.startBuiltinModelInstall()
   }
 
   switchModel(modelId: string): void {
@@ -3321,7 +3324,8 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
       const store = preferences.getPreferencesSync(context, { name: 'model-download' })
       const id = store.getSync('active-id', '')
       if (typeof id !== 'string' || id.length === 0) return
-      const spec = this.modelCatalogService.findMarketItem(id) ?? this.modelCatalogService.findInstallItem(id)
+      const source = store.getSync('active-source', '')
+      const spec = this.modelCatalogService.findDownloadItem(id, typeof source === 'string' ? source : '')
       if (spec === undefined) return
       this.pendingInstallCatalogItemId = id
       this.modelDownloadSpec = spec
@@ -3329,7 +3333,7 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
       this.builtinModelInstallCanceled = true
       this.builtinModelInstallTotalBytes = spec.totalBytes
       this.builtinModelInstallModelName = spec.displayName
-      this.builtinModelInstallSourceName = spec.sourceName
+      this.setDownloadSources(spec)
       this.builtinModelInstallMessage = '上次下载未完成，可以继续。'
       this.syncBuiltinModelInstallPartialProgress(spec)
       this.notify()
@@ -3338,11 +3342,12 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
     }
   }
 
-  private async saveModelDownloadTask(id: string): Promise<void> {
+  private async saveModelDownloadTask(id: string, source: string = ''): Promise<void> {
     if (this.context === undefined) return
     try {
       const store = preferences.getPreferencesSync(this.context, { name: 'model-download' })
       await store.put('active-id', id)
+      await store.put('active-source', source)
       await store.flush()
     } catch (error) {
       console.warn(`Save model download task failed: ${formatError(error as Object)}`)
@@ -3394,6 +3399,32 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
     this.modelDownloadCompletionCategory = undefined
   }
 
+  private setDownloadSources(spec: BuiltinModelDownloadSpec): void {
+    const sources = this.modelCatalogService.downloadSources(spec.id)
+    this.builtinModelInstallSources = sources.some((source: ModelDownloadSource) => source.url === spec.sourceUrl) ?
+      sources : [...sources, { name: spec.sourceName, url: spec.sourceUrl }]
+    this.builtinModelInstallSelectedSource = spec.sourceUrl
+    this.builtinModelInstallSourceName = spec.sourceName
+  }
+
+  selectDownloadSource(source: ModelDownloadSource): void {
+    if (this.builtinModelInstalling || this.modelDownloadDiscarding) return
+    if (this.modelDownloadTaskActive && this.downloadSourceChanged() && this.modelDownloadSpec?.sourceUrl === source.url &&
+      this.builtinModelInstallError.length > 0) {
+      this.builtinModelInstallMessage = '下载已暂停，可以继续。'
+      this.setStatus(`${this.modelDownloadSpec.displayName} 下载已暂停`, 'warning')
+    }
+    this.builtinModelInstallSelectedSource = source.url
+    this.builtinModelInstallSourceName = source.name
+    this.builtinModelInstallError = ''
+    this.notify()
+  }
+
+  downloadSourceChanged(): boolean {
+    return this.modelDownloadSpec !== undefined && this.builtinModelInstallSelectedSource !== '' &&
+      this.modelDownloadSpec.sourceUrl !== this.builtinModelInstallSelectedSource
+  }
+
   private clearModelDownloadTask(): void {
     this.apiServerStartAfterModelLoad = false
     this.pendingInstallCatalogItemId = ''
@@ -3401,6 +3432,8 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
     this.builtinModelInstallCanceled = false
     this.modelDownloadTaskActive = false
     this.modelDownloadSpec = undefined
+    this.builtinModelInstallSources = []
+    this.builtinModelInstallSelectedSource = ''
   }
 
   startBuiltinModelInstall(): void {
@@ -3411,10 +3444,17 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
       this.modelDownloadDiscarding || this.context === undefined) {
       return
     }
-    const spec = this.currentBuiltinModelInstallSpec()
-    if (spec === undefined) {
+    const current = this.currentBuiltinModelInstallSpec()
+    if (current === undefined) {
       this.showBuiltinModelInstallDialog = false
       this.loadModel()
+      return
+    }
+    const spec = this.downloadSourceChanged() ?
+      this.modelCatalogService.findDownloadItem(current.id, this.builtinModelInstallSelectedSource) : current
+    if (spec === undefined) {
+      this.builtinModelInstallError = '所选下载源已不可用，请选择其他来源。'
+      this.notify()
       return
     }
     this.prepareAndStartBuiltinModelInstall(this.context, spec)
@@ -3430,6 +3470,13 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
     this.clearModelDownloadCompletion()
     this.pendingModelDownloadFailure = false
     this.busy = true
+    const previousSource = this.modelDownloadTaskActive && this.modelDownloadSpec?.sourceUrl !== spec.sourceUrl ?
+      this.modelDownloadSpec : undefined
+    if (this.modelDownloadSpec?.sourceUrl !== spec.sourceUrl) {
+      this.builtinModelInstallDownloadedBytes = 0
+      this.builtinModelInstallProgress = 0
+      this.builtinModelInstallFileName = ''
+    }
     this.modelDownloadTaskActive = true
     this.modelDownloadSpec = spec
     this.builtinModelInstalling = true
@@ -3441,15 +3488,22 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
     this.builtinModelInstallModelName = spec.displayName
     this.builtinModelInstallSourceName = spec.sourceName
     let resolvingFiles = !isPinnedModelDownload(spec)
+    let sourceCommitted = previousSource === undefined
     const install = async (): Promise<void> => {
-      await this.saveModelDownloadTask(spec.id)
+      if (sourceCommitted) await this.saveModelDownloadTask(spec.id, spec.sourceUrl)
       if (resolvingFiles) {
         this.builtinModelInstallMessage = '正在读取模型文件信息...'
         this.notify()
-        spec = await this.modelCatalogService.resolveInstallItem(this.filesDir, spec.id)
+        spec = await this.modelCatalogService.resolveInstallItem(this.filesDir, spec.id, spec.sourceUrl)
         this.modelDownloadSpec = spec
         resolvingFiles = false
         this.builtinModelInstallTotalBytes = spec.totalBytes
+      }
+      if (this.builtinModelInstallCancelRequested) throw new Error('下载已取消')
+      if (previousSource !== undefined) {
+        await this.builtinModelInstallService.clearPartialDownload(this.filesDir, previousSource)
+        await this.saveModelDownloadTask(spec.id, spec.sourceUrl)
+        sourceCommitted = true
       }
       let existingBytes = 0
       try {
@@ -3471,7 +3525,7 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
       this.notify()
 
       if (this.builtinModelInstallCancelRequested) throw new Error('下载已取消')
-      const supportsImage = this.modelCatalogService.findMarketItem(spec.id)?.supportsImage ??
+      const supportsImage = this.modelCatalogService.findDownloadItem(spec.id, spec.sourceUrl)?.supportsImage ??
         this.modelCatalogService.findInstallItem(spec.id)?.supportsImage ?? false
       await this.modelLifecycleService.installCatalogItem(context, spec, supportsImage, (progress: BuiltinModelInstallProgress) => {
         if (this.builtinModelInstallCancelRequested) {
@@ -3490,8 +3544,7 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
       })
     }
     install().then(async () => {
-      const installedItem = this.modelCatalogService.findMarketItem(spec.id) ??
-        this.modelCatalogService.findInstallItem(spec.id)
+      const installedItem = this.modelCatalogService.findDownloadItem(spec.id, spec.sourceUrl)
       if (installedItem !== undefined) {
         await this.modelCatalogService.recordInstalled(this.filesDir, installedItem)
         this.modelManager.updateCatalogProfiles(this.modelCatalogService.profiles(), this.filesDir)
@@ -3542,11 +3595,17 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
       }
     }).catch(async (err: Error) => {
       const canceled = this.builtinModelInstallCancelRequested
-      if (canceled) {
+      if (!sourceCommitted && previousSource !== undefined) {
+        this.modelDownloadSpec = previousSource
+        this.builtinModelInstallTotalBytes = previousSource.totalBytes
+        if (canceled) this.setDownloadSources(previousSource)
+      }
+      if (canceled || !sourceCommitted) {
         try {
-          const retained = await this.builtinModelInstallService.existingPartialDownloadBytes(this.filesDir, spec)
+          const retainedSpec = this.modelDownloadSpec ?? spec
+          const retained = await this.builtinModelInstallService.existingPartialDownloadBytes(this.filesDir, retainedSpec)
           this.builtinModelInstallDownloadedBytes = retained
-          this.builtinModelInstallProgress = calculateDownloadProgress(retained, spec.totalBytes)
+          this.builtinModelInstallProgress = calculateDownloadProgress(retained, retainedSpec.totalBytes)
         } catch (_) {
           this.builtinModelInstallDownloadedBytes = 0
           this.builtinModelInstallProgress = 0
@@ -3564,7 +3623,8 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
         this.builtinModelInstallCanceled = false
         console.error(`Model installation failed: ${formatError(err as Object)}`)
         const stage = resolvingFiles ? '无法获取模型信息' : '安装未完成'
-        this.builtinModelInstallError = `${stage}。${formatDownloadError(err as Object)}`
+        this.builtinModelInstallError = (this.builtinModelInstallSources?.length ?? 0) > 1 && /HTTP 404/i.test(formatError(err as Object)) ?
+          '所选来源找不到模型文件，请尝试其他下载源。' : `${stage}。${formatDownloadError(err as Object)}`
         this.builtinModelInstallMessage = `${spec.displayName} 未安装完成，可以重试。`
         this.setStatus(this.builtinModelInstallError, 'neutral')
         if (this.appForeground) this.showModelDownloadFailure()
@@ -3977,7 +4037,7 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
     this.builtinModelInstallTotalBytes = spec.totalBytes
     this.builtinModelInstallFileName = ''
     this.builtinModelInstallModelName = spec.displayName
-    this.builtinModelInstallSourceName = spec.sourceName
+    this.setDownloadSources(spec)
     this.builtinModelInstallError = ''
     this.builtinModelInstallMessage = autoLoadAfterInstall ?
       `${spec.displayName} 模型目录缺失或不完整，请先下载模型文件。` :

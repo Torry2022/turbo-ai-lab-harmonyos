@@ -584,6 +584,47 @@ async function main() {
     assert.equal(textOnly.supportsImage, false);
     assert(!textOnly.capabilities.includes('图像理解'), 'stale Vision tags cannot enable image input');
   });
+  await check('one market entry resolves and restores either alternate provider with a pinned revision', async () => {
+    const entry = { ...official().models[0], sources: {
+      ModelScope: 'MNN/Example-MNN', HuggingFace: 'taobao-mnn/Example-MNN', Modelers: 'MNN/Example-MNN' }};
+    const bundled = raw(official('22', [entry]));
+    const id = 'official-example-mnn';
+    const service = new ModelCatalogService();
+    await service.load('/test', '', bundled);
+    const sources = service.downloadSources(id);
+    assert.deepEqual(sources.map(source => source.name), ['ModelScope', 'Hugging Face', '魔乐']);
+    const hf = sources[1].url;
+    const hfApi = 'https://huggingface.co/api/models/taobao-mnn/Example-MNN';
+    const modelers = sources[2].url;
+    const modelersApi = 'https://modelers.cn/api/v1/file/MNN/Example-MNN?path=';
+    const modelersRoot = 'https://modelers.cn/coderepo/web/v1/file/MNN/Example-MNN/' + revision + '/media';
+    urlResponses.set(hfApi, response({ sha: revision }));
+    urlResponses.set(hfApi + '/tree/' + revision + '?recursive=true',
+      response(blobs.map(file => ({ type: 'file', path: file.Path, size: file.Size }))));
+    urlResponses.set(modelersApi, response({ data: {
+      last_commit: { commit: { commit_sha: revision } },
+      tree: blobs.map(file => ({ type: 'file', path: file.Path, size: file.Size }))
+    }}));
+    for (const [url, root] of [[hf, hf + '/resolve/' + revision], [modelers, modelersRoot]]) {
+      urlResponses.set(root + '/config.json', response(config));
+      urlResponses.set(root + '/llm_config.json', response(llm));
+      const resolved = await service.resolveInstallItem('/test', id, url);
+      assert.equal(resolved.id, id);
+      assert.equal(resolved.directoryName, 'Example-MNN');
+      assert(resolved.files.every(file => file.url.startsWith(root)));
+      assert.equal(service.findMarketItem(id).sourceName, 'ModelScope');
+      const restarted = new ModelCatalogService();
+      await restarted.load('/test', '', bundled);
+      const before = requests.length;
+      assert.equal(raw(await restarted.resolveInstallItem('/test', id, url)), raw(resolved));
+      assert.equal(requests.length, before);
+      await restarted.recordInstalled('/test', resolved);
+      assert.equal(parseInstalledCatalog(files.get(current))[0].sourceUrl, url);
+    }
+    assert.equal(service.items().filter(item => item.id === id).length, 1);
+    await assert.rejects(service.resolveInstallItem('/test', id, 'https://other.example/MNN/Example-MNN'),
+      /下载源已不可用/);
+  });
   await check('unavailable model metadata has an actionable error and cannot create a resolved manifest', async () => {
     officialResponse = response(official());
     const service = new ModelCatalogService(); await service.refresh('/test');
@@ -638,7 +679,7 @@ async function main() {
     const names = ['prepareAndStartBuiltinModelInstall', 'cancelBuiltinModelInstall',
       'openModelDownloadTask', 'closeBuiltinModelInstallDialog', 'disableDownloadAutoLoad',
       'clearModelDownloadTask', 'discardModelDownloadTask', 'clearModelDownloadCompletion',
-      'saveModelDownloadTask', 'showModelDownloadFailure'];
+      'saveModelDownloadTask', 'showModelDownloadFailure', 'selectDownloadSource', 'downloadSourceChanged'];
     const methods = declaration.members.filter(node => node.name && names.includes(node.name.getText(ast)));
     const code = ts.transpileModule(`class Subject { ${methods.map(node => node.getText(ast)).join('\n')} }`, {
       compilerOptions: { target: ts.ScriptTarget.ES2020 }
@@ -651,7 +692,7 @@ async function main() {
       isPinnedModelDownload, formatDownloadError, formatError, calculateDownloadProgress, clearTimeout,
       preferences: {
         getPreferencesSync: () => ({
-          async put(_key, id) { persistedTaskId = id; },
+          async put(key, id) { if (key === 'active-id') persistedTaskId = id; },
           async flush() {}
         })
       },
@@ -660,13 +701,13 @@ async function main() {
     const item = { ...parseOfficialModelCatalog(raw(official()), []).items[0], files: [{
       relativePath: 'config.json', sizeBytes: 999,
       url: 'https://modelscope.cn/models/MNN/Example-MNN/resolve/master/config.json' }] };
-    let downloads = 0, clears = 0;
+    let downloads = 0, clears = 0, retainedBytes = 0;
     const subject = new Subject();
     Object.assign(subject, { filesDir: '/test', context: {}, appForeground: true,
       modelDownloadCompletionTimer: -1, notify: () => {}, toastCallback: () => {},
       setStatus: value => { subject.status = value; },
       rejectIncompatibleCatalogItem: () => false,
-      builtinModelInstallService: { cancelInstall: () => {}, existingPartialDownloadBytes: async () => 0,
+      builtinModelInstallService: { cancelInstall: () => {}, existingPartialDownloadBytes: async () => retainedBytes,
         clearPartialDownload: async () => { clears++; } },
       modelLifecycleService: { installCatalogItem: async () => { downloads++; } },
       modelCatalogService: { resolveInstallItem: async () => { throw new Error('metadata unavailable'); } }
@@ -675,6 +716,17 @@ async function main() {
     assert.equal(downloads, 0); assert.equal(subject.busy, false); assert.equal(subject.builtinModelInstalling, false);
     assert.equal(subject.builtinModelInstallError, '无法获取模型信息。下载未完成，请检查网络和可用存储空间后重试。');
     assert.equal(persistedTaskId, item.id);
+    retainedBytes = 400;
+    const otherSource = { ...item, sourceUrl: 'https://huggingface.co/MNN/Example-MNN', totalBytes: 888 };
+    await subject.prepareAndStartBuiltinModelInstall({}, otherSource);
+    await new Promise(setImmediate);
+    assert.equal(subject.modelDownloadSpec, item, 'a failed source switch preserves the previous task');
+    assert.equal(subject.builtinModelInstallTotalBytes, item.totalBytes, 'restore the previous source size with its progress');
+    assert.equal(subject.builtinModelInstallProgress, calculateDownloadProgress(retainedBytes, item.totalBytes));
+    retainedBytes = 0;
+    subject.builtinModelInstallSelectedSource = otherSource.sourceUrl;
+    subject.selectDownloadSource({ name: item.sourceName, url: item.sourceUrl });
+    assert.equal(subject.builtinModelInstallMessage, '下载已暂停，可以继续。');
     let resolve;
     subject.modelCatalogService.resolveInstallItem = () => new Promise(done => { resolve = done; });
     await subject.prepareAndStartBuiltinModelInstall({}, item); await new Promise(setImmediate);

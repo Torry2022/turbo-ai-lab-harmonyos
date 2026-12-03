@@ -4,7 +4,8 @@ import { formatError } from '../utils/formatters'
 import http from '@ohos.net.http'
 import {
   MODEL_CATALOG_ITEMS,
-  ModelCatalogItem
+  ModelCatalogItem,
+  ModelDownloadSource
 } from '../models/BuiltinModelDownloadTypes'
 import {
   ModelCatalogLoadResult,
@@ -16,7 +17,7 @@ import { BGE_EMBEDDING_DOWNLOAD } from '../models/EmbeddingModelConfig'
 import { H2O_DOWNLOAD_SPEC, H2O_INT4_DOWNLOAD_SPEC } from '../models/H2oModelConfig'
 import { ModelProfile } from '../models/ModelProfile'
 import { ModelDescriptionManifest, descriptionRepo, parseModelDescriptions } from '../utils/modelDescriptions'
-import { OfficialCatalog, officialModelRepo, officialPackageCompatibilityMessage, parseOfficialModelCatalog, parseOfficialRerankerCatalog, parseOfficialRepoFiles, resolveOfficialCatalogItem } from '../utils/officialModelCatalog'
+import { OfficialCatalog, OfficialRepoFiles, officialModelRepo, officialPackageCompatibilityMessage, parseOfficialModelCatalog, parseOfficialRerankerCatalog, parseOfficialRepoFiles, resolveAlternateRepoFiles, resolveOfficialCatalogItem } from '../utils/officialModelCatalog'
 import {
   catalogItemToProfile,
   mergeCatalogItems,
@@ -54,6 +55,7 @@ export class ModelCatalogService {
   private rerankerItems: ModelCatalogItem[] = []
   private rerankerCatalogStatus: string = '正在读取模型目录...'
   private officialItems: ModelCatalogItem[] = []
+  private alternateSources: Record<string, ModelDownloadSource[]> = {}
   private resolvedItems: ModelCatalogItem[] = []
   private officialVersion: number = 0
   private marketItems: ModelCatalogItem[] = MODEL_CATALOG_ITEMS.slice()
@@ -289,23 +291,52 @@ export class ModelCatalogService {
 
   private applyOfficialCatalog(catalog: OfficialCatalog): void {
     this.officialVersion = catalog.version
+    this.alternateSources = catalog.alternateSources
     this.officialItems = catalog.items.filter((item: ModelCatalogItem) =>
       !this.marketItems.some((known: ModelCatalogItem) =>
         known.sourceUrl.toLowerCase() === item.sourceUrl.toLowerCase() ||
         known.directoryName.toLowerCase() === item.directoryName.toLowerCase()))
   }
 
-  async resolveInstallItem(filesDir: string, id: string): Promise<ModelCatalogItem> {
+  downloadSources(id: string): ModelDownloadSource[] {
     const item = this.findMarketItem(id) ?? this.findInstallItem(id)
-    if (item === undefined) throw new Error('模型广场条目不存在')
+    if (item === undefined) return []
+    const alternatives = this.alternateSources[item.sourceUrl.toLowerCase()] ?? []
+    return [{ name: item.sourceName, url: item.sourceUrl }, ...alternatives]
+  }
+
+  findDownloadItem(id: string, sourceUrl: string = ''): ModelCatalogItem | undefined {
+    const item = this.findMarketItem(id) ?? this.findInstallItem(id)
+    if (sourceUrl.length === 0 || item?.sourceUrl === sourceUrl) return item
+    const cached = this.findItem(this.resolvedItems, id)
+    if (cached?.sourceUrl === sourceUrl) return cached
+    if (item === undefined) return undefined
+    const source = this.downloadSources(id).find((candidate: ModelDownloadSource) => candidate.url === sourceUrl)
+    if (source === undefined) return undefined
+    return {
+      id: item.id, modelId: item.modelId, modelType: item.modelType, directoryName: item.directoryName,
+      variantGroup: item.variantGroup, variantLabel: item.variantLabel, minAppVersionCode: item.minAppVersionCode,
+      displayName: item.displayName, shortName: item.shortName, description: item.description, provider: item.provider,
+      sourceName: source.name, sourceUrl, files: [], totalBytes: item.totalBytes, supportsImage: item.supportsImage,
+      capabilities: item.capabilities, recommended: item.recommended, runtime: item.runtime
+    }
+  }
+
+  async resolveInstallItem(filesDir: string, id: string, sourceUrl: string = ''): Promise<ModelCatalogItem> {
+    const item = this.findDownloadItem(id, sourceUrl)
+    if (item === undefined) throw new Error('模型广场条目或下载源已不可用')
     if (isPinnedModelDownload(item) && officialPackageCompatibilityMessage(item, item.files).length <= 0) return item
-    const repo = officialModelRepo(item)
-    const text = await this.requestCatalog(
-      `https://modelscope.cn/api/v1/models/${repo}/repo/files?Revision=master&Recursive=true`, 'application/json')
-    const listing = parseOfficialRepoFiles(text, repo)
-    const root = `https://modelscope.cn/models/${repo}/resolve/${listing.revision}`
-    const config = await this.requestCatalog(`${root}/config.json`, 'application/json')
-    const llmConfig = await this.requestCatalog(`${root}/llm_config.json`, 'application/json')
+    const read = (url: string): Promise<string> => this.requestCatalog(url, 'application/json')
+    let listing: OfficialRepoFiles
+    if (item.sourceUrl.startsWith('https://modelscope.cn/models/')) {
+      const repo = officialModelRepo(item)
+      const text = await read(`https://modelscope.cn/api/v1/models/${repo}/repo/files?Revision=master&Recursive=true`)
+      listing = parseOfficialRepoFiles(text, repo)
+    } else {
+      listing = await resolveAlternateRepoFiles(item.sourceUrl, read)
+    }
+    const config = await read(listing.files.find(file => file.relativePath === 'config.json')!.url)
+    const llmConfig = await read(listing.files.find(file => file.relativePath === 'llm_config.json')!.url)
     const resolved = resolveOfficialCatalogItem(item, listing.files, config, llmConfig)
     const next = this.resolvedItems.filter((value: ModelCatalogItem) => value.id !== id)
     next.push(resolved)

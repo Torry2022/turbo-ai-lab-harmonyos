@@ -1,6 +1,6 @@
 import { ActionButtonStyle, CompactActionStyle } from './ButtonStyles'
 import { ChatViewModel } from '../state/ChatViewModel'
-import { formatBytes } from '../models/BuiltinModelDownloadTypes'
+import { ModelDownloadSource, formatBytes } from '../models/BuiltinModelDownloadTypes'
 
 import { dialogFade, dialogScale } from './DialogMotion'
 import { DOWNLOAD_TASK_PANEL_ID } from './DownloadTaskMotion'
@@ -37,7 +37,9 @@ export struct BuiltinModelInstallDialog {
                 .fontSize(20)
                 .fontWeight(FontWeight.Bold)
                 .fontColor($r('app.color.text_title'))
-              Text(`${this.viewModel.builtinModelInstallModelName} · ${this.viewModel.builtinModelInstallSourceName}`)
+              Text(this.viewModel.builtinModelInstallModelName)
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
                 .fontSize(12)
                 .fontColor($r('app.color.dialog_subtitle'))
             }
@@ -51,9 +53,33 @@ export struct BuiltinModelInstallDialog {
 
           Scroll() {
             Column({ space: 14 }) {
-              Text(this.viewModel.builtinModelInstallMessage)
+              Row({ space: 6 }) {
+                Text('下载源').fontSize(13).fontColor($r('app.color.text_secondary'))
+                if (this.viewModel.builtinModelInstallSources.length > 1) {
+                  ForEach(this.viewModel.builtinModelInstallSources, (source: ModelDownloadSource) => {
+                    Button(source.name, { type: ButtonType.Normal })
+                      .fontSize(12).height(32).padding({ left: 8, right: 8 })
+                      .borderRadius($r('app.float.button_radius'))
+                      .fontColor(this.viewModel.builtinModelInstallSelectedSource === source.url ?
+                        $r('app.color.link') : $r('app.color.text_body'))
+                      .backgroundColor(this.viewModel.builtinModelInstallSelectedSource === source.url ?
+                        $r('app.color.selected_background') : $r('app.color.button_secondary_background'))
+                      .enabled(!this.viewModel.builtinModelInstalling && !this.viewModel.modelDownloadDiscarding)
+                      .accessibilitySelected(this.viewModel.builtinModelInstallSelectedSource === source.url)
+                      .onClick(() => this.viewModel.selectDownloadSource(source))
+                  }, (source: ModelDownloadSource) => source.url)
+                } else {
+                  Text(this.viewModel.builtinModelInstallSourceName)
+                    .fontSize(13).fontColor($r('app.color.text_body'))
+                }
+              }.width('100%')
+
+              Text(this.viewModel.downloadSourceChanged() ? (this.viewModel.modelDownloadTaskActive ?
+                '切换下载源后将从头下载。' : '可以开始下载。') :
+                this.viewModel.builtinModelInstallMessage)
                 .fontSize(14)
                 .lineHeight(21)
+                .constraintSize({ minHeight: 42 })
                 .fontColor($r('app.color.text_secondary'))
                 .width('100%')
 
@@ -65,7 +91,7 @@ export struct BuiltinModelInstallDialog {
                   .width('100%')
               }
 
-              if (this.viewModel.builtinModelInstallProgress <= 0) {
+              if (this.viewModel.downloadSourceChanged() || this.viewModel.builtinModelInstallProgress <= 0) {
                 Row()
                   .width('100%')
                   .height(8)
@@ -80,11 +106,13 @@ export struct BuiltinModelInstallDialog {
               }
 
               Row() {
-                Text(`${Math.round(this.viewModel.builtinModelInstallProgress)}%`)
+                Text(this.viewModel.downloadSourceChanged() ? '0%' : `${Math.round(this.viewModel.builtinModelInstallProgress)}%`)
                   .fontSize(12)
                   .fontColor($r('app.color.text_muted'))
                   .layoutWeight(1)
-                Text(`${formatBytes(this.viewModel.builtinModelInstallDownloadedBytes)} / ${formatBytes(this.viewModel.builtinModelInstallTotalBytes)}`)
+                Text(this.viewModel.downloadSourceChanged() || this.viewModel.builtinModelInstallTotalBytes <= 0 ?
+                  '文件大小待确认' :
+                  `${formatBytes(this.viewModel.builtinModelInstallDownloadedBytes)} / ${formatBytes(this.viewModel.builtinModelInstallTotalBytes)}`)
                   .fontSize(12)
                   .fontColor($r('app.color.text_muted'))
               }
@@ -114,7 +142,8 @@ export struct BuiltinModelInstallDialog {
               })
               .enabled(!this.viewModel.modelDownloadDiscarding)
 
-            Button(this.viewModel.builtinModelInstalling ? '下载中...' : ((this.viewModel.builtinModelInstallCanceled || this.viewModel.builtinModelInstallError.length > 0 || this.viewModel.builtinModelInstallDownloadedBytes > 0) ? '继续下载' : '下载并安装'))
+            Button(this.viewModel.builtinModelInstalling ? '下载中...' : this.viewModel.downloadSourceChanged() &&
+              this.viewModel.modelDownloadTaskActive ? '从新来源下载' : ((this.viewModel.builtinModelInstallCanceled || this.viewModel.builtinModelInstallError.length > 0 || this.viewModel.builtinModelInstallDownloadedBytes > 0) ? '继续下载' : '下载并安装'))
               .attributeModifier(new ActionButtonStyle($r('app.color.button_primary_background'), $r('app.color.button_primary_text')))
               .layoutWeight(1)
               .enabled(!this.viewModel.builtinModelInstalling && !this.viewModel.modelDownloadDiscarding)
