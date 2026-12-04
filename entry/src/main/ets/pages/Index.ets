@@ -36,7 +36,7 @@ import { ModelMarketDialog } from '../components/ModelMarketDialog'
 import { ModelTab } from '../components/ModelTab'
 import { MonitorTab } from '../components/MonitorTab'
 import { DIALOG_MOTION_DURATION } from '../components/DialogMotion'
-import { themeService } from '../services/ThemeService'
+import { PHONE_LAYOUT_FULL_SCREEN, themeService } from '../services/ThemeService'
 import { ChatViewModel } from '../state/ChatViewModel'
 
 interface DownloadTaskMotionState {
@@ -529,7 +529,7 @@ struct Index {
   }
 
   private usePhoneTabs(): boolean {
-    return this.windowWidth < 600 && deviceInfo.deviceType === 'phone' && deviceInfo.apiAvailable('26.0.0')
+    return this.windowWidth < 600 && PHONE_LAYOUT_FULL_SCREEN
   }
 
   private mobileNavigationHeight(): number {
@@ -540,8 +540,12 @@ struct Index {
     return this.windowWidth < 600 ? Math.max(this.bottomInset, this.mobileNavigationHeight()) : 0
   }
 
+  private wideNavigationInset(): number {
+    return PHONE_LAYOUT_FULL_SCREEN && this.windowWidth >= 600 && !this.keyboardVisible ? this.bottomInset : 0
+  }
+
   private downloadTaskDockBottomInset(): number {
-    return this.downloadTaskBottomInset() + (this.activeTab === 0 ? this.chatComposerHeight + 16 : 0)
+    return this.wideNavigationInset() + this.downloadTaskBottomInset() + (this.activeTab === 0 ? this.chatComposerHeight + 16 : 0)
   }
 
   private handleLongPageScroll(yOffset: number): void {
@@ -682,7 +686,7 @@ struct Index {
         this.showTrialHistory = true
         this.viewModel.refreshModelTrialHistory()
       },
-      extendBottom: this.windowWidth >= 600,
+      extendBottom: this.windowWidth >= 600 && !PHONE_LAYOUT_FULL_SCREEN,
       bottomOverlayInset: this.windowWidth < 600 && !this.keyboardVisible && !this.usePhoneTabs() ?
         this.mobileNavigationHeight() : 0,
       downloadOverlayInset: this.downloadTaskBottomInset(),
@@ -714,7 +718,7 @@ struct Index {
         this.apiUsageMode = mode
         this.apiUsageExample = example
       },
-      extendBottom: this.windowWidth >= 600,
+      extendBottom: this.windowWidth >= 600 && !PHONE_LAYOUT_FULL_SCREEN,
       bottomOverlayInset: this.windowWidth < 600 && !this.keyboardVisible && !this.usePhoneTabs() ?
         this.mobileNavigationHeight() : 0,
       viewModel: this.viewModel,
@@ -750,7 +754,7 @@ struct Index {
       onContentScroll: (yOffset: number): void => {
         this.handleLongPageScroll(yOffset)
       },
-      extendBottom: this.windowWidth >= 600,
+      extendBottom: this.windowWidth >= 600 && !PHONE_LAYOUT_FULL_SCREEN,
       bottomOverlayInset: this.windowWidth < 600 && !this.keyboardVisible ?
         (this.usePhoneTabs() && this.phoneTabBarHidden ? this.bottomInset : this.mobileNavigationHeight()) : 0,
       viewModel: this.viewModel,
@@ -871,8 +875,8 @@ struct Index {
       .width('100%')
       .height('100%')
       .justifyContent(FlexAlign.Start)
-      .padding({ top: this.usePhoneTabs() ? this.topInset : 0,
-        bottom: this.windowWidth < 600 && this.keyboardVisible ? 8 : 0 })
+      .padding({ top: PHONE_LAYOUT_FULL_SCREEN ? this.topInset : 0,
+        bottom: this.windowWidth < 600 && this.keyboardVisible ? 8 : this.wideNavigationInset() })
       .id('app-content')
       .focusable(!this.showLaunch && !this.dialogExitBlocking && this.modalFocusId() === 'app-content')
 

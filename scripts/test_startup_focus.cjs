@@ -116,8 +116,19 @@ console.log('PASS startup and dialog exit avoid input focus, user input and moda
   const themeContext = { exports: {}, AppStorage: { setOrCreate: (key, value) => stored.set(key,value) },
     require: name => name === '@kit.AbilityKit' ? {ConfigurationConstant:{ColorMode:color}} :
       name === '@kit.ArkData' ? {preferences:{getPreferencesSync:()=>({getSync:()=> 'light'})}} :
+      name === '@kit.BasicServicesKit' ? {deviceInfo:{deviceType:'phone',apiAvailable:()=>true}} :
       name === '@kit.PerformanceAnalysisKit' ? {hilog:{warn:()=>{}}} : {} };
   const themeSource = fs.readFileSync(path.join(__dirname,'../entry/src/main/ets/services/ThemeService.ets'),'utf8');
+  for (const [deviceType, available, expected] of [
+    ['phone', true, true], ['phone', false, false], ['tablet', true, false], ['2in1', true, false]
+  ]) {
+    const deviceContext = { ...themeContext, exports: {}, require: name => name === '@kit.BasicServicesKit' ?
+      {deviceInfo:{deviceType,apiAvailable:version=>{assert.equal(version,'26.0.0');return available;}}} :
+      themeContext.require(name) };
+    vm.runInNewContext(ts.transpileModule(themeSource,{compilerOptions:{module:ts.ModuleKind.CommonJS,
+      target:ts.ScriptTarget.ES2021}}).outputText,deviceContext);
+    assert.equal(deviceContext.exports.PHONE_LAYOUT_FULL_SCREEN,expected);
+  }
   vm.runInNewContext(ts.transpileModule(themeSource,{compilerOptions:{module:ts.ModuleKind.CommonJS,
     target:ts.ScriptTarget.ES2021}}).outputText,themeContext);
   const theme = themeContext.exports.themeService;

@@ -1,7 +1,10 @@
 import { common, ConfigurationConstant } from '@kit.AbilityKit'
 import { preferences } from '@kit.ArkData'
 import { window } from '@kit.ArkUI'
+import { deviceInfo } from '@kit.BasicServicesKit'
 import { hilog } from '@kit.PerformanceAnalysisKit'
+
+export const PHONE_LAYOUT_FULL_SCREEN: boolean = deviceInfo.deviceType === 'phone' && deviceInfo.apiAvailable('26.0.0')
 
 export type ThemeMode = 'dark' | 'light' | 'system'
 

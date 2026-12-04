@@ -5,7 +5,7 @@ import { AbilityConstant, Configuration, UIAbility, Want } from '@kit.AbilityKit
 import { hilog } from '@kit.PerformanceAnalysisKit'
 import { deviceInfo } from '@kit.BasicServicesKit'
 import { window } from '@kit.ArkUI'
-import { themeService } from '../services/ThemeService'
+import { PHONE_LAYOUT_FULL_SCREEN, themeService } from '../services/ThemeService'
 
 export default class EntryAbility extends UIAbility {
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
@@ -29,7 +29,7 @@ export default class EntryAbility extends UIAbility {
         mainWindow.setWindowDecorVisible(false)
       }
       themeService.attachWindow(mainWindow)
-      mainWindow.setWindowLayoutFullScreen(deviceInfo.deviceType === 'phone' && deviceInfo.apiAvailable('26.0.0'))
+      mainWindow.setWindowLayoutFullScreen(PHONE_LAYOUT_FULL_SCREEN)
         .catch((err: Error) => {
           hilog.warn(0x0000, 'TurboAIChat', 'set window layout failed: %{public}s', JSON.stringify(err))
         })
