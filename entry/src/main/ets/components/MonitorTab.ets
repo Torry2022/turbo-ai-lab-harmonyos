@@ -13,6 +13,7 @@ import {
 struct MonitorStatItem {
   @Prop label: string
   @Prop value: string
+  @Prop valueLines: number = 1
   @Prop itemWeight: number = 1
   @Prop valueColor: ResourceColor = $r('app.color.text_body')
 
@@ -22,7 +23,7 @@ struct MonitorStatItem {
         .fontSize(16)
         .fontWeight(FontWeight.Medium)
         .fontColor(this.valueColor)
-        .maxLines(1)
+        .maxLines(this.valueLines)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
       Text(this.label)
         .fontSize(11)
@@ -32,6 +33,7 @@ struct MonitorStatItem {
     .padding(10)
     .backgroundColor($r('app.color.inset'))
     .borderRadius($r('app.float.card_radius'))
+    .width(this.itemWeight === 0 ? '100%' : undefined)
     .layoutWeight(this.itemWeight)
   }
 }
@@ -119,9 +121,20 @@ export struct MonitorTab {
     return this.contentWidth >= 720 ? (this.contentWidth - 16) / 2 : this.contentWidth
   }
 
-  private modelNameWeight(): number {
-    const length = this.viewModel.currentModel().shortName.length
-    return length > 18 ? 2 : length > 12 ? 1.5 : 1
+  @Builder
+  private ModelStatusItems() {
+    MonitorStatItem({
+      label: '模型',
+      value: this.viewModel.currentModel().shortName,
+      valueLines: 2,
+      itemWeight: this.contentWidth >= 720 ? 0 : 1
+    })
+    MonitorStatItem({
+      label: '状态',
+      value: this.viewModel.busy ? '生成中...' : (this.viewModel.modelLoading ? '加载中...' : (this.viewModel.loaded ? '就绪' : '未加载')),
+      itemWeight: this.contentWidth >= 720 ? 0 : 1,
+      valueColor: this.viewModel.busy ? $r('app.color.status_warning') : (this.viewModel.modelLoading ? $r('app.color.status_loading') : (this.viewModel.loaded ? $r('app.color.status_good') : $r('app.color.text_muted')))
+    })
   }
 
   @Builder
@@ -153,24 +166,15 @@ export struct MonitorTab {
           // Model state
           Column({ space: 6 }) {
             this.SectionTitle('模型状态')
-            Flex({ direction: this.contentWidth >= 720 ? FlexDirection.Column : FlexDirection.Row,
-              alignItems: ItemAlign.Start }) {
-              MonitorStatItem({
-                label: '模型',
-                value: this.viewModel.currentModel().shortName,
-                itemWeight: this.contentWidth >= 720 ? 0 : this.modelNameWeight()
-              })
-              .width(this.contentWidth >= 720 ? '100%' : undefined)
-              .margin(this.contentWidth >= 720 ? { bottom: 6 } : { right: 8 })
-              MonitorStatItem({
-                label: '状态',
-                value: this.viewModel.busy ? '生成中...' : (this.viewModel.modelLoading ? '加载中...' : (this.viewModel.loaded ? '就绪' : '未加载')),
-                itemWeight: this.contentWidth >= 720 ? 0 : 1,
-                valueColor: this.viewModel.busy ? $r('app.color.status_warning') : (this.viewModel.modelLoading ? $r('app.color.status_loading') : (this.viewModel.loaded ? $r('app.color.status_good') : $r('app.color.text_muted')))
-              })
-              .width(this.contentWidth >= 720 ? '100%' : undefined)
+            if (this.contentWidth >= 720) {
+              Column({ space: 6 }) {
+                this.ModelStatusItems()
+              }.width('100%')
+            } else {
+              Row({ space: 8 }) {
+                this.ModelStatusItems()
+              }.width('100%').alignItems(VerticalAlign.Top)
             }
-            .width('100%')
           }
           .width(this.cardWidth())
           .margin({ right: this.contentWidth >= 720 ? 16 : 0, bottom: 10 })
