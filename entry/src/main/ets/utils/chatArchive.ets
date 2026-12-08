@@ -18,7 +18,7 @@ export function parseChatArchive(text: string): ChatArchive {
   const archive = JSON.parse(text) as ChatArchive
   if (!archive || archive.format !== 'turbo-ai-chat-history' || (archive.version !== 1 && archive.version !== 2) ||
     !Number.isFinite(archive.createdAt) || !Array.isArray(archive.conversations)) {
-    throw new Error('无法识别此备份，请选择 Turbo AI Chat 导出的备份文件')
+    throw new Error('无法识别此备份，请选择 Turbo AI Lab 导出的备份文件')
   }
   const ids: Set<string> = new Set()
   archive.conversations.forEach((record: ChatConversation) => {

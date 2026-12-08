@@ -122,7 +122,7 @@ export struct SettingsContent {
           .backgroundColor($r('app.color.inset'))
           .borderRadius($r('app.float.button_radius')).hoverEffect(HoverEffect.Auto)
           .enabled(!this.viewModel.historyBusy && this.viewModel.restoreConversationCount === 0)
-          .accessibilityText('关于 Turbo AI Chat')
+          .accessibilityText('关于 Turbo AI Lab')
           .onClick(() => this.onAbout())
         }
       }

@@ -48,7 +48,7 @@
 发布器只更新当前仓库中选中的补充目录，不改变 MNN 官方来源。App 在 [`ModelCatalogService.ets`](../entry/src/main/ets/services/ModelCatalogService.ets) 中固定读取：
 
 ```text
-https://raw.githubusercontent.com/Torry2022/turbo-ai-chat-harmonyos/main/model-catalog/catalog-v2.json
+https://raw.githubusercontent.com/Torry2022/turbo-ai-lab-harmonyos/main/model-catalog/catalog-v2.json
 ```
 
 因此，直接 Fork 或克隆后构建的 App 仍会读取 Torry2022 仓库的补充目录。在 Fork 中运行 `Publish model catalog` 只会更新该 Fork 自己的目录，不会影响本仓库；若要让二次开发版本维护独立模型广场，需要将 `REMOTE_MODEL_CATALOG_URL` 及对应的 `REMOTE_MODEL_CATALOG_API_URL` 改为自己的仓库地址，Raw 地址例如：

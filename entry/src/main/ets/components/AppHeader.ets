@@ -1,6 +1,9 @@
+import { BuddyIcon } from './BuddyIcon'
+
 @Component
 export struct AppHeader {
   @Prop status: string = ''
+  @Prop modelLoaded: boolean = false
   @Prop statusColor: ResourceColor = $r('app.color.text_muted')
   @Prop newChatEnabled: boolean = true
   @Prop showNewChat: boolean = true
@@ -61,10 +64,7 @@ export struct AppHeader {
     Row({ space: 10 }) {
       if (this.compact) {
         Button({ type: ButtonType.Normal }) {
-          Image($r('app.media.app_icon'))
-            .width(38)
-            .height(38)
-            .borderRadius(10)
+          BuddyIcon({ loaded: this.modelLoaded })
         }
         .width(38)
         .height(38)
@@ -79,17 +79,14 @@ export struct AppHeader {
           outlineWidth: 1
         })
       } else {
-        Image($r('app.media.app_icon'))
-          .width(38)
-          .height(38)
-          .borderRadius(10)
+        BuddyIcon({ loaded: this.modelLoaded })
       }
       Column({ space: 2 }) {
-        Text('Turbo AI Chat')
+        Text('Turbo AI Lab')
           .fontSize(20)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.text_title'))
-          .translate({ y: '5px' })
+          .translate({ y: '3px' })
         Text(this.status)
           .fontSize(12)
           .fontColor(this.statusColor)
@@ -100,7 +97,7 @@ export struct AppHeader {
           .id('app-header-status')
           .width('100%')
           .height(18)
-          .translate({ y: '-5px' })
+          .translate({ y: '-3px' })
       }
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)

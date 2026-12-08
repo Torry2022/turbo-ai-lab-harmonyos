@@ -1,3 +1,5 @@
+import { BuddyIcon } from './BuddyIcon'
+
 @Component
 export struct LaunchScreen {
   @State private canvasWidth: number = 0
@@ -40,13 +42,11 @@ export struct LaunchScreen {
     Stack() {
       if (this.canvasWidth > 0 && this.canvasHeight > 0) {
         Stack() {
-          Image(this.landscape() ? $r('app.media.launch_art_landscape') : $r('app.media.launch_art'))
+          Image(this.landscape() ? $r('app.media.buddy_launch_landscape') : $r('app.media.buddy_launch'))
             .width('100%')
             .height('100%')
             .objectFit(ImageFit.Cover)
             .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
-            .scale({ x: this.landscape() ? 1 : 1.04, y: this.landscape() ? 1 : 1.04 })
-            .translate({ y: this.landscape() ? 0 : '-2%' })
             .opacity(this.artOpacity)
             .onComplete((event) => {
               if (event?.loadingStatus === 1) {
@@ -56,12 +56,8 @@ export struct LaunchScreen {
             })
             .onError(() => this.onReadyToExit())
           Column({ space: 12 }) {
-            Image($r('app.media.app_icon'))
-              .syncLoad(true)
-              .width(92)
-              .height(92)
-              .borderRadius(24)
-            Text('Turbo AI Chat')
+            BuddyIcon({ edgeLength: 92, radius: 24, launch: true, start: this.artReady })
+            Text('Turbo AI Lab')
               .fontSize(28)
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.launch_text'))
@@ -80,7 +76,7 @@ export struct LaunchScreen {
     .width('100%')
     .height('100%')
     .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
-    .backgroundColor(Color.Black)
+    .backgroundColor('#08172D')
     .clip(true)
     .blendMode(BlendMode.SRC_OVER, BlendApplyType.OFFSCREEN)
     .onAreaChange((_oldArea: Area, newArea: Area) => {

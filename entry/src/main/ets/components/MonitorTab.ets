@@ -291,7 +291,7 @@ export struct MonitorTab {
             .layoutWeight(1)
         }
 
-        Text(this.viewModel.appVersion.length > 0 ? `Turbo AI Chat v${this.viewModel.appVersion}` : 'Turbo AI Chat')
+        Text(this.viewModel.appVersion.length > 0 ? `Turbo AI Lab v${this.viewModel.appVersion}` : 'Turbo AI Lab')
           .width('100%')
           .textAlign(TextAlign.Center)
           .fontSize(11)

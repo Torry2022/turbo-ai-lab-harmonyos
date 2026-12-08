@@ -1,6 +1,6 @@
 {
   "modelVersion": "5.0.0",
-  "name": "turbo-ai-chat-harmonyos",
+  "name": "turbo-ai-lab-harmonyos",
   "version": "1.0.0",
   "description": "HarmonyOS NEXT native on-device LLM chat with MNN Runtime.",
   "dependencies": {},

@@ -1,4 +1,9 @@
-# Turbo AI Chat
+# Turbo AI Lab
+
+> [!IMPORTANT]
+> **Turbo AI Chat 正式更名为 Turbo AI Lab！**
+>
+> 全新的 Buddy 图标和启动画面，也随 v2.6.0 一同上线。
 
 [English](README_EN.md) | 中文
 
@@ -6,9 +11,9 @@
 ![HarmonyOS](https://img.shields.io/badge/HarmonyOS-NEXT-orange)
 ![Runtime](https://img.shields.io/badge/runtime-MNN%20CPU-green)
 
-![Turbo AI Chat hero](docs/images/hero.png)
+![Turbo AI Lab hero](docs/images/hero.png)
 
-**Turbo AI Chat 是一个 HarmonyOS NEXT 原生端侧大模型聊天应用**，支持在鸿蒙手机、平板和 PC 上直接运行本地文本与多模态模型。项目基于 ArkTS、C++ N-API 和 MNN Runtime 构建，提供 Qwen3-4B-Instruct、MiniCPM5-1B 和 Gemma-4-E2B-it 的预设配置，并可通过模型广场或本地导入扩展兼容的 MNN 模型；同时提供流式对话、模型切换、图片理解、运行监控和局域网 OpenAI 兼容 API。
+**Turbo AI Lab 是一个 HarmonyOS NEXT 原生端侧大模型聊天应用**，支持在鸿蒙手机、平板和 PC 上直接运行本地文本与多模态模型。项目基于 ArkTS、C++ N-API 和 MNN Runtime 构建，提供 Qwen3-4B-Instruct、MiniCPM5-1B 和 Gemma-4-E2B-it 的预设配置，并可通过模型广场或本地导入扩展兼容的 MNN 模型；同时提供流式对话、模型切换、图片理解、运行监控和局域网 OpenAI 兼容 API。
 
 > 当前版本基于 MNN 开发快照 [`f0b6105c`](https://github.com/alibaba/MNN/commit/f0b6105c5c7f901b1531dd4c23afa8a00b454db3) 构建。自行编译运行库时，请使用下文提供的构建脚本。
 
@@ -16,7 +21,6 @@
 
 ## 目录
 
-- [项目来源与演进](#项目来源与演进)
 - [项目背景](#项目背景)
 - [近期重要改进](#近期重要改进)
 - [系统要求](#系统要求)
@@ -32,27 +36,27 @@
 - [原生接口](#原生接口)
 - [开发检查](#开发检查)
 - [许可证](#许可证)
+- [项目来源与演进](#项目来源与演进)
 - [致谢](#致谢)
-
-## 项目来源与演进
-
-本项目起步于 [Turbo1123/turbo-ai-chat-harmonyos](https://github.com/Turbo1123/turbo-ai-chat-harmonyos)。上游仓库最初的两个提交打通了 ArkTS → N-API → C++ → MNN 的端侧推理链路，实现了 Gemma 4 的文本生成、流式输出和多轮对话，为后续开发提供了可运行的基础。
-
-在保留这条基础链路的同时，本仓库将原先面向 Gemma 4 的实现逐步扩展为可加载兼容 MNN 模型目录的通用推理能力，接入了从 ArkTS 到 MNN 的完整图片输入链路，并完善了生成控制、停止原因、token 统计、模型目录校验和生命周期管理。在应用层，项目继续加入模型切换与导入、在线模型广场、离线语音输入、运行监控、OpenAI 兼容局域网 API。
-
-本仓库现已脱离原 fork network，由当前仓库独立维护，但仍完整保留上游提交历史、Apache-2.0 许可证和相关来源说明。上游基线、核心链路的演进过程及对应提交见[核心推理链演进说明](docs/architecture/core-inference-evolution.md)，文件修改声明见 [`MODIFICATIONS.md`](MODIFICATIONS.md)；完整代码差异可查看 [`f946a84...main`](https://github.com/Torry2022/turbo-ai-chat-harmonyos/compare/f946a842...main)。
 
 ## 项目背景
 
-Turbo AI Chat 采用原生推理链路（ArkTS → N-API → MNN → CPU），在鸿蒙设备本地完成模型推理：
+Turbo AI Lab 采用原生推理链路（ArkTS → N-API → MNN → CPU），在鸿蒙设备本地完成模型推理：
 
 - **架构原生**：推理层直接对接 HarmonyOS NDK，无 Android 兼容层转译开销
-- **模型安装便捷**：通过模型广场从 ModelScope 下载预置模型，无需另行访问 HuggingFace
+- **模型安装便捷**：可从模型广场的可用下载源安装，也支持导入本地模型包
 - **工程可复用**：MNN Runtime 封装、流式输出管线、Markdown 渲染等模块可作为其他鸿蒙 AI 应用的集成参考
 
 项目可作为鸿蒙本地 AI 应用的开发与集成参考。
 
 ## 近期重要改进
+
+### v2.6.0 — 正式更名为 Turbo AI Lab
+
+- 应用更名为 Turbo AI Lab，并更新应用图标。沿用原包名和签名身份覆盖安装，可继续使用已有对话、模型和设置。
+- 模型包有多个可用来源时，可在下载弹窗选择来源；只有一个来源时不显示切换项。
+- 修复折叠屏展开后的系统状态栏、手势区避让，以及监控页模型状态列的对齐。
+- 修复 CLI 操作后模型状态未及时刷新，以及「当前已加载」卡片的内存数值停留在占位符的问题。
 
 ### v2.5.1 — 更新模型目录，修复聊天气泡布局
 
@@ -228,22 +232,26 @@ Turbo AI Chat 采用原生推理链路（ArkTS → N-API → MNN → CPU），�
 
 ## 快速开始
 
-**让 AI 助手操作设备？** 给它 `Torry2022/turbo-ai-chat-harmonyos` 或仓库链接，并指向[设备操作指南](docs/agent-device-guide.md)。指南涵盖 HAP 下载与签名、离线导入模型、USB 调用 API 和 Turbo CLI。
+**让 AI 助手操作设备？** 给它 `Torry2022/turbo-ai-lab-harmonyos` 或仓库链接，并指向[设备操作指南](docs/agent-device-guide.md)。指南涵盖 HAP 下载与签名、离线导入模型、USB 调用 API 和 Turbo CLI。
 
 > 从 v2.0.0 起，本版使用包名 `com.torry.turbochat`，与旧包名 `com.example.gemma4mnn` 的应用分别安装。旧应用的模型、对话和设置仍保留在旧应用中；本版首次安装使用全新数据目录。
 
 ### 1. 安装应用
 
-从 [Releases](https://github.com/Torry2022/turbo-ai-chat-harmonyos/releases) 下载 HAP 压缩包，解压后安装到设备。调试签名包仅适用于签名范围内的设备；其他设备需下载未签名 HAP，使用自己的开发者账号签名。详细步骤见[从 HAP 直接安装](#从-hap-直接安装)。
+已有用户请沿用原包名和兼容的签名身份覆盖安装，保留已有对话、模型及设置。
+
+从 [Releases](https://github.com/Torry2022/turbo-ai-lab-harmonyos/releases) 下载 HAP 压缩包，解压后安装到设备。调试签名包仅适用于签名范围内的设备；其他设备需下载未签名 HAP，使用自己的开发者账号签名。详细步骤见[从 HAP 直接安装](#从-hap-直接安装)。
 
 <details>
 <summary>从源码构建</summary>
 
+Windows 下请将源码放在不含空格的路径中，例如 `D:\DevCode\turbo-ai-lab-harmonyos`。当前构建工具在含空格的路径下可能漏打包 `libMNN.so`；构建成功后仍应检查 HAP 的 `libs/arm64-v8a/`。
+
 安装 DevEco Studio 和项目要求的 HarmonyOS SDK。克隆后用 IDE 打开工程并完成依赖同步，登录华为开发者账号，配置自动签名，再运行到真机。
 
 ```sh
-git clone https://github.com/Torry2022/turbo-ai-chat-harmonyos.git
-cd turbo-ai-chat-harmonyos
+git clone https://github.com/Torry2022/turbo-ai-lab-harmonyos.git
+cd turbo-ai-lab-harmonyos
 ```
 
 已配置 SDK、Node.js、ohpm 和签名的命令行环境可执行：
@@ -281,11 +289,11 @@ App 和 HAP 均不内置模型权重。打开 App → 模型页 → 模型广场
 
 ### 使用 Turbo CLI
 
-打开 Turbo AI Chat，在「API 服务」启用「命令行控制」。在仓库目录运行 `python scripts/turbo.py --help` 查看命令。CLI 可以导入四类兼容的本地模型、加载已安装模型、管理本机 API，并发起对话、决策、向量和重排请求。设备选择、密钥和示例见[设备操作指南](docs/agent-device-guide.md#用-cli-操作-app)。
+打开 Turbo AI Lab，在「API 服务」启用「命令行控制」。在仓库目录运行 `python scripts/turbo.py --help` 查看命令。CLI 可以导入四类兼容的本地模型、加载已安装模型、管理本机 API，并发起对话、决策、向量和重排请求。设备选择、密钥和示例见[设备操作指南](docs/agent-device-guide.md#用-cli-操作-app)。
 
 ## 功能
 
-Turbo AI Chat 是面向 HarmonyOS NEXT 的本地 AI 应用，能够在手机、平板和 PC 上直接运行多种 MNN 模型。它以本地对话为主要使用方式，同时提供模型管理、运行监控和对外服务能力，让用户既能直接使用设备上的 AI，也能将端侧推理接入自己的应用与工作流。模型推理在设备端完成，安装模型后主要功能无需联网。
+Turbo AI Lab 是面向 HarmonyOS NEXT 的本地 AI 应用，能够在手机、平板和 PC 上直接运行多种 MNN 模型。它以本地对话为主要使用方式，同时提供模型管理、运行监控和对外服务能力，让用户既能直接使用设备上的 AI，也能将端侧推理接入自己的应用与工作流。模型推理在设备端完成，安装模型后主要功能无需联网。
 
 ### 本地对话
 
@@ -330,7 +338,8 @@ Turbo AI Chat 是面向 HarmonyOS NEXT 的本地 AI 应用，能够在手机、�
 
 ## 截图
 
-手机浅色模式真机截图，使用 v2.2.0 开发构建。
+
+Pura 70 Pro+ 浅色模式真机截图，使用 v2.6.0 通用版。
 
 <table width="100%">
   <tr>
@@ -347,7 +356,7 @@ Turbo AI Chat 是面向 HarmonyOS NEXT 的本地 AI 应用，能够在手机、�
   </tr>
 </table>
 
-PC 最大化窗口全屏截图，使用 v2.2.0 开发构建。
+MateBook Pro S 最大化窗口全屏截图，使用 v2.6.0 通用版。
 
 ![PC 对话与历史栏](docs/images/pc-chat.jpg)
 
@@ -363,7 +372,7 @@ PC 最大化窗口全屏截图，使用 v2.2.0 开发构建。
 <details>
 <summary>平板横屏对话与模型配置</summary>
 
-MatePad Edge 浅色模式真机截图，使用 v2.2.0 开发构建。
+MatePad Edge 浅色模式真机截图，使用 v2.6.0 通用版。
 
 ![平板对话](docs/images/tablet-chat.jpg)
 
@@ -510,12 +519,12 @@ H2O-Lightning 支持只保留 255 个候选标签输出的模型包，可降低�
 
 使用自动化工具安装或操作设备时，可查阅[设备操作指南](docs/agent-device-guide.md)。
 
-[Releases](https://github.com/Torry2022/turbo-ai-chat-harmonyos/releases) 提供签名 HAP（仅限当前 profile 内设备）。使用 hdc 安装：
+[Releases](https://github.com/Torry2022/turbo-ai-lab-harmonyos/releases) 提供签名 HAP（仅限当前 profile 内设备）。使用 hdc 安装：
 
 Release 同时提供包含 HAP、`LICENSE` 与 `NOTICE` 的 ZIP 包；使用 ZIP 时先解压再安装其中的 HAP。安装包不包含模型权重。
 
 ```sh
-hdc install -r turbo-ai-chat-harmonyos-vX.Y.Z-signed.hap
+hdc install -r turbo-ai-lab-harmonyos-vX.Y.Z-signed.hap
 ```
 
 也可通过[小白调试助手](https://github.com/likuai2010/auto-installer)侧载。调试签名包仅限当前 profile 内设备；其他设备请下载未签名包自行签名。
@@ -682,6 +691,14 @@ MNN Runtime 和模型权重遵循各自上游许可证或模型卡说明。本�
 - [Gemma-4-E2B-it-MNN](https://modelscope.cn/models/MNN/Gemma-4-E2B-it-MNN)
 - [MiniCPM5-1B-MNN-BF16](https://modelscope.cn/models/TorryJi/MiniCPM5-1B-MNN-BF16)
 - [MNN-Pocket-0.3B-MNN（INT4）](https://modelscope.cn/models/MNN/MNN-Pocket-0.3B-MNN)
+
+## 项目来源与演进
+
+本项目起步于 [Turbo1123/turbo-ai-chat-harmonyos](https://github.com/Turbo1123/turbo-ai-chat-harmonyos)。上游仓库最初的两个提交打通了 ArkTS → N-API → C++ → MNN 的端侧推理链路，实现了 Gemma 4 的文本生成、流式输出和多轮对话，为后续开发提供了可运行的基础。
+
+在保留这条基础链路的同时，本仓库将原先面向 Gemma 4 的实现逐步扩展为可加载兼容 MNN 模型目录的通用推理能力，接入了从 ArkTS 到 MNN 的完整图片输入链路，并完善了生成控制、停止原因、token 统计、模型目录校验和生命周期管理。在应用层，项目继续加入模型切换与导入、在线模型广场、离线语音输入、运行监控、OpenAI 兼容局域网 API。
+
+本仓库现已脱离原 fork network，由当前仓库独立维护，但仍完整保留上游提交历史、Apache-2.0 许可证和相关来源说明。上游基线、核心链路的演进过程及对应提交见[核心推理链演进说明](docs/architecture/core-inference-evolution.md)，文件修改声明见 [`MODIFICATIONS.md`](MODIFICATIONS.md)；完整代码差异可查看 [`f946a84...main`](https://github.com/Torry2022/turbo-ai-lab-harmonyos/compare/f946a842...main)。
 
 ## 致谢
 

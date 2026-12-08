@@ -173,10 +173,17 @@ export struct DesktopHelpDialog {
                     .fontColor($r('app.color.text_body')).copyOption(CopyOptions.LocalDevice)
                 } else if (this.isAbout() && this.isLicensePanel()) {
                   Column() {
-                    Text('Turbo AI Chat').fontSize(13).fontWeight(FontWeight.Medium)
+                    Text('Turbo AI Lab').fontSize(13).fontWeight(FontWeight.Medium)
                       .fontColor($r('app.color.text_secondary')).width('100%')
                     this.LicenseButton('Apache License 2.0', 'apache-2.0.txt')
                     this.LicenseButton('项目与第三方声明', 'notice.txt')
+                    Divider().color($r('app.color.border')).margin({ top: 6, bottom: 12 })
+                    Text('上游项目').fontSize(13).fontWeight(FontWeight.Medium)
+                      .fontColor($r('app.color.text_secondary')).width('100%')
+                    Row({ space: 16 }) {
+                      this.AboutLink('Turbo1123', 'https://github.com/Turbo1123')
+                      this.AboutLink('Turbo AI Chat', 'https://github.com/Turbo1123/turbo-ai-chat-harmonyos')
+                    }.width('100%')
                     Divider().color($r('app.color.border')).margin({ top: 6, bottom: 12 })
                     Text('第三方组件').fontSize(13).fontWeight(FontWeight.Medium)
                       .fontColor($r('app.color.text_secondary')).width('100%')
@@ -191,7 +198,7 @@ export struct DesktopHelpDialog {
                   Row({ space: 12 }) {
                     Image($r('app.media.app_icon')).width(48).height(48).borderRadius(11)
                     Column({ space: 4 }) {
-                      Text('Turbo AI Chat').fontSize(20).fontWeight(FontWeight.Bold)
+                      Text('Turbo AI Lab').fontSize(20).fontWeight(FontWeight.Bold)
                         .fontColor($r('app.color.text_title'))
                       Text('版本 ' + this.version).fontSize(13).fontColor($r('app.color.text_secondary'))
                       if (this.mnnVersion.length > 0) {
@@ -204,14 +211,7 @@ export struct DesktopHelpDialog {
                     Text('独立开发和维护').fontSize(13).fontColor($r('app.color.text_secondary')).width('100%')
                     Row({ space: 16 }) {
                       this.AboutLink('Torry Ji', 'https://github.com/Torry2022')
-                      this.AboutLink('项目仓库', 'https://github.com/Torry2022/turbo-ai-chat-harmonyos')
-                    }.width('100%')
-                  }.width('100%')
-                  Column() {
-                    Text('上游项目').fontSize(13).fontColor($r('app.color.text_secondary')).width('100%')
-                    Row({ space: 16 }) {
-                      this.AboutLink('Turbo1123', 'https://github.com/Turbo1123')
-                      this.AboutLink('项目仓库', 'https://github.com/Turbo1123/turbo-ai-chat-harmonyos')
+                      this.AboutLink('项目仓库', 'https://github.com/Torry2022/turbo-ai-lab-harmonyos')
                     }.width('100%')
                   }.width('100%')
                   Divider().color($r('app.color.border'))

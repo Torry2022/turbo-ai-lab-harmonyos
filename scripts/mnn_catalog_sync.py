@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Scan ModelScope's MNN organization for Turbo AI Chat candidates."""
+"""Scan ModelScope's MNN organization for Turbo AI Lab candidates."""
 
 from __future__ import annotations
 

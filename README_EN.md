@@ -1,4 +1,9 @@
-# Turbo AI Chat
+# Turbo AI Lab
+
+> [!IMPORTANT]
+> **Turbo AI Chat is now Turbo AI Lab!**
+>
+> v2.6.0 introduces the new Buddy icon and a refreshed launch screen.
 
 [中文](README.md) | English
 
@@ -6,9 +11,9 @@
 ![HarmonyOS](https://img.shields.io/badge/HarmonyOS-NEXT-orange)
 ![Runtime](https://img.shields.io/badge/runtime-MNN%20CPU-green)
 
-![Turbo AI Chat hero](docs/images/hero-en.png)
+![Turbo AI Lab hero](docs/images/hero-en.png)
 
-**Turbo AI Chat is a HarmonyOS NEXT native on-device LLM chat application** that runs text and multimodal models locally on HarmonyOS phones, tablets, and PCs. It is built with ArkTS, C++ N-API, and MNN Runtime, ships profiles for Qwen3-4B-Instruct, MiniCPM5-1B, and Gemma-4-E2B-it, and can add compatible MNN models through the Model Gallery or local import. The app also includes streaming chat, model switching, image understanding, runtime monitoring, and an OpenAI-compatible LAN API.
+**Turbo AI Lab is a HarmonyOS NEXT native on-device LLM chat application** that runs text and multimodal models locally on HarmonyOS phones, tablets, and PCs. It is built with ArkTS, C++ N-API, and MNN Runtime, ships profiles for Qwen3-4B-Instruct, MiniCPM5-1B, and Gemma-4-E2B-it, and can add compatible MNN models through the Model Gallery or local import. The app also includes streaming chat, model switching, image understanding, runtime monitoring, and an OpenAI-compatible LAN API.
 
 > This version is built on MNN development snapshot [`f0b6105c`](https://github.com/alibaba/MNN/commit/f0b6105c5c7f901b1531dd4c23afa8a00b454db3). Use the build scripts described below when compiling the runtime yourself.
 
@@ -16,7 +21,6 @@ The project includes [MNN compatibility patches](third_party/mnn/patches/README.
 
 ## Table of Contents
 
-- [Project Origin and Evolution](#project-origin-and-evolution)
 - [Background](#background)
 - [Recent Highlights](#recent-highlights)
 - [System Requirements](#system-requirements)
@@ -32,27 +36,27 @@ The project includes [MNN compatibility patches](third_party/mnn/patches/README.
 - [Native API](#native-api)
 - [Development checks](#development-checks)
 - [License](#license)
+- [Project Origin and Evolution](#project-origin-and-evolution)
 - [Acknowledgments](#acknowledgments)
-
-## Project Origin and Evolution
-
-This project started from [Turbo1123/turbo-ai-chat-harmonyos](https://github.com/Turbo1123/turbo-ai-chat-harmonyos). The upstream repository's first two commits established an on-device ArkTS → N-API → C++ → MNN inference pipeline with Gemma 4 text generation, streaming output, and multi-turn conversation, providing a working foundation for subsequent development.
-
-While retaining that foundation, this repository gradually expanded the Gemma 4-oriented implementation into a general inference path for compatible MNN model directories. It completed the image-input path from ArkTS to MNN and added generation control, stop reasons, token statistics, model-directory validation, and lifecycle management. At the application layer, subsequent work added model switching and import, the online Model Gallery, offline voice input, runtime monitoring, and an OpenAI-compatible LAN API.
-
-The repository has since left the original fork network and is now maintained independently, while preserving the upstream commit history, Apache-2.0 license, and source attribution. See [Core Inference Pipeline Evolution](docs/architecture/core-inference-evolution.md) for the upstream baseline, implementation changes, and corresponding commits, and [`MODIFICATIONS.md`](MODIFICATIONS.md) for file-level modification notices. The complete code difference is available at [`f946a84...main`](https://github.com/Torry2022/turbo-ai-chat-harmonyos/compare/f946a842...main).
 
 ## Background
 
-Turbo AI Chat runs models locally on HarmonyOS devices through a native inference pipeline (ArkTS → N-API → MNN → CPU):
+Turbo AI Lab runs models locally on HarmonyOS devices through a native inference pipeline (ArkTS → N-API → MNN → CPU):
 
 - **Native architecture**: inference directly via HarmonyOS NDK, no Android compatibility layer overhead
-- **Easy model installation**: download preset models from ModelScope through the Model Gallery without separately accessing HuggingFace
+- **Easy model installation**: install models from the sources available in the Model Gallery, or import local model packages
 - **Reusable engineering**: MNN Runtime wrapper, streaming pipeline, Markdown rendering as integration references for other HarmonyOS AI apps
 
 The project can serve as a development and integration reference for local AI applications on HarmonyOS.
 
 ## Recent Highlights
+
+### v2.6.0 — Introducing Turbo AI Lab
+
+- Renamed the app to Turbo AI Lab and updated its icon. An in-place upgrade with the same bundle ID and signing identity preserves conversations, models and settings.
+- Choose a download source when a model package offers alternatives. The selector stays hidden for packages with only one source.
+- Fixed system-bar and gesture-area insets on unfolded phones and aligned the model-status columns on the Monitor page.
+- Model state now refreshes after CLI commands, and memory readings in the loaded-model card update instead of remaining as placeholders.
 
 ### v2.5.1 — Model catalog refresh and chat layout fixes
 
@@ -228,22 +232,26 @@ The project can serve as a development and integration reference for local AI ap
 
 ## Quick Start
 
-**Using an AI assistant?** Give it `Torry2022/turbo-ai-chat-harmonyos` or the repository URL and point it to the [device operations guide](docs/agent-device-guide.md). The guide covers HAP installation and signing, offline model import, API access over USB, and the Turbo CLI.
+**Using an AI assistant?** Give it `Torry2022/turbo-ai-lab-harmonyos` or the repository URL and point it to the [device operations guide](docs/agent-device-guide.md). The guide covers HAP installation and signing, offline model import, API access over USB, and the Turbo CLI.
 
 > Starting with v2.0.0, this build uses `com.torry.turbochat` and installs separately from the former `com.example.gemma4mnn` app. Its existing models, conversations and settings remain in the old app. This release starts with a fresh data directory.
 
 ### 1. Install the app
 
-Download a HAP bundle from [Releases](https://github.com/Torry2022/turbo-ai-chat-harmonyos/releases), extract it and install the HAP on your device. Debug-signed HAPs only work on devices included in their signing profile; other devices need an unsigned HAP signed with your own developer account. See [Install from HAP](#install-from-hap).
+Existing users can upgrade in place with the same bundle ID and a compatible signing identity to retain conversations, models and settings.
+
+Download a HAP bundle from [Releases](https://github.com/Torry2022/turbo-ai-lab-harmonyos/releases), extract it and install the HAP on your device. Debug-signed HAPs only work on devices included in their signing profile; other devices need an unsigned HAP signed with your own developer account. See [Install from HAP](#install-from-hap).
 
 <details>
 <summary>Build from source</summary>
 
+On Windows, use a source path without spaces, such as `D:\DevCode\turbo-ai-lab-harmonyos`. The current build tools may omit `libMNN.so` when the path contains spaces; check `libs/arm64-v8a/` inside the HAP even if the build succeeds.
+
 Install DevEco Studio and the project's HarmonyOS SDK. Open the cloned project, let the IDE synchronize its dependencies, then configure automatic signing with your Huawei developer account and run it on a device.
 
 ```sh
-git clone https://github.com/Torry2022/turbo-ai-chat-harmonyos.git
-cd turbo-ai-chat-harmonyos
+git clone https://github.com/Torry2022/turbo-ai-lab-harmonyos.git
+cd turbo-ai-lab-harmonyos
 ```
 
 With the SDK, Node.js, ohpm and signing configured, the command-line equivalent is:
@@ -281,11 +289,11 @@ With a physical keyboard, Enter sends from the chat input and Shift+Enter insert
 
 ### Use the Turbo CLI
 
-Open Turbo AI Chat and enable **命令行控制** (CLI control) on the API Service tab. From the repository, run `python scripts/turbo.py --help`. The CLI can import compatible packages in all four model categories, load installed models, manage the local API, and run chat, decision, embedding, and reranking requests. See the [CLI setup guide](docs/agent-device-guide.md#用-cli-操作-app) for device selection, credentials, and examples.
+Open Turbo AI Lab and enable **命令行控制** (CLI control) on the API Service tab. From the repository, run `python scripts/turbo.py --help`. The CLI can import compatible packages in all four model categories, load installed models, manage the local API, and run chat, decision, embedding, and reranking requests. See the [CLI setup guide](docs/agent-device-guide.md#用-cli-操作-app) for device selection, credentials, and examples.
 
 ## Features
 
-Turbo AI Chat is a local AI application for HarmonyOS NEXT that runs a range of MNN models directly on phones, tablets and PCs. Local chat is its primary experience, supported by model management, runtime monitoring and services for other software. Users can work with AI directly on the device or integrate on-device inference into their own applications and workflows. Model inference stays on the device, and the main features work without an internet connection once models are installed.
+Turbo AI Lab is a local AI application for HarmonyOS NEXT that runs a range of MNN models directly on phones, tablets and PCs. Local chat is its primary experience, supported by model management, runtime monitoring and services for other software. Users can work with AI directly on the device or integrate on-device inference into their own applications and workflows. Model inference stays on the device, and the main features work without an internet connection once models are installed.
 
 ### Local chat
 
@@ -330,7 +338,8 @@ Turbo AI Chat is a local AI application for HarmonyOS NEXT that runs a range of 
 
 ## Screenshots
 
-Phone screenshots from a v2.2.0 development build in Light mode.
+
+Pura 70 Pro+ screenshots from the v2.6.0 public build in Light mode.
 
 <table width="100%">
   <tr>
@@ -347,7 +356,7 @@ Phone screenshots from a v2.2.0 development build in Light mode.
   </tr>
 </table>
 
-Full-screen captures of the maximized PC window from a v2.2.0 development build.
+Full-screen captures of the maximized MateBook Pro S window from the v2.6.0 public build.
 
 ![PC conversation and history](docs/images/pc-chat.jpg)
 
@@ -363,7 +372,7 @@ Full-screen captures of the maximized PC window from a v2.2.0 development build.
 <details>
 <summary>Tablet landscape conversation and model settings</summary>
 
-Light mode on a MatePad Edge, captured with a v2.2.0 development build.
+Light mode on a MatePad Edge, captured with the v2.6.0 public build.
 
 ![Tablet conversation](docs/images/tablet-chat.jpg)
 
@@ -510,12 +519,12 @@ H2O-Lightning supports model packages retaining only the 255 candidate-label out
 
 See the [device operations guide](docs/agent-device-guide.md) for automated setup and device operation.
 
-[Releases](https://github.com/Torry2022/turbo-ai-chat-harmonyos/releases) provide signed HAPs (only for devices included in the current profile). Install via hdc:
+[Releases](https://github.com/Torry2022/turbo-ai-lab-harmonyos/releases) provide signed HAPs (only for devices included in the current profile). Install via hdc:
 
 Each Release also provides a ZIP containing the HAP, `LICENSE`, and `NOTICE`. Extract the ZIP before installing its HAP. Packages do not include model weights.
 
 ```sh
-hdc install -r turbo-ai-chat-harmonyos-vX.Y.Z-signed.hap
+hdc install -r turbo-ai-lab-harmonyos-vX.Y.Z-signed.hap
 ```
 
 You can also sideload the HAP with [Xiaobai Debug Assistant](https://github.com/likuai2010/auto-installer). Debug-signed packages only work on devices included in the current profile; for other devices, download the unsigned HAP and re-sign it with your own developer account.
@@ -680,6 +689,14 @@ MNN Runtime and model weights follow their respective upstream licenses or model
 - [Gemma-4-E2B-it-MNN](https://modelscope.cn/models/MNN/Gemma-4-E2B-it-MNN)
 - [MiniCPM5-1B-MNN-BF16](https://modelscope.cn/models/TorryJi/MiniCPM5-1B-MNN-BF16)
 - [MNN-Pocket-0.3B-MNN (INT4)](https://modelscope.cn/models/MNN/MNN-Pocket-0.3B-MNN)
+
+## Project Origin and Evolution
+
+This project started from [Turbo1123/turbo-ai-chat-harmonyos](https://github.com/Turbo1123/turbo-ai-chat-harmonyos). The upstream repository's first two commits established an on-device ArkTS → N-API → C++ → MNN inference pipeline with Gemma 4 text generation, streaming output, and multi-turn conversation, providing a working foundation for subsequent development.
+
+While retaining that foundation, this repository gradually expanded the Gemma 4-oriented implementation into a general inference path for compatible MNN model directories. It completed the image-input path from ArkTS to MNN and added generation control, stop reasons, token statistics, model-directory validation, and lifecycle management. At the application layer, subsequent work added model switching and import, the online Model Gallery, offline voice input, runtime monitoring, and an OpenAI-compatible LAN API.
+
+The repository has since left the original fork network and is now maintained independently, while preserving the upstream commit history, Apache-2.0 license, and source attribution. See [Core Inference Pipeline Evolution](docs/architecture/core-inference-evolution.md) for the upstream baseline, implementation changes, and corresponding commits, and [`MODIFICATIONS.md`](MODIFICATIONS.md) for file-level modification notices. The complete code difference is available at [`f946a84...main`](https://github.com/Torry2022/turbo-ai-lab-harmonyos/compare/f946a842...main).
 
 ## Acknowledgments
 

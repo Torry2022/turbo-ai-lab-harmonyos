@@ -29,10 +29,10 @@ import {
 } from '../utils/modelCatalog'
 
 export const REMOTE_MODEL_CATALOG_URL: string =
-  'https://raw.githubusercontent.com/Torry2022/turbo-ai-chat-harmonyos/main/model-catalog/catalog-v2.json'
+  'https://raw.githubusercontent.com/Torry2022/turbo-ai-lab-harmonyos/main/model-catalog/catalog-v2.json'
 
 const REMOTE_MODEL_CATALOG_API_URL: string =
-  'https://api.github.com/repos/Torry2022/turbo-ai-chat-harmonyos/contents/model-catalog/catalog-v2.json?ref=main'
+  'https://api.github.com/repos/Torry2022/turbo-ai-lab-harmonyos/contents/model-catalog/catalog-v2.json?ref=main'
 
 export const OFFICIAL_MODEL_CATALOG_URL: string = 'https://meta.alicdn.com/data/mnn/apis/model_market.json'
 const OFFICIAL_CATALOG_CACHE_FILE: string = 'model-catalog-official.json'
@@ -41,9 +41,9 @@ const RERANKER_CATALOG_CACHE_FILE: string = 'model-catalog-rerank.json'
 const OFFICIAL_RESOLVED_CACHE_FILE: string = 'model-catalog-official-files.json'
 const DESCRIPTION_CACHE_FILE: string = 'model-descriptions-zh-v1.json'
 const DESCRIPTION_URL: string =
-  'https://raw.githubusercontent.com/Torry2022/turbo-ai-chat-harmonyos/main/entry/src/main/resources/rawfile/model_descriptions_zh.json'
+  'https://raw.githubusercontent.com/Torry2022/turbo-ai-lab-harmonyos/main/entry/src/main/resources/rawfile/model_descriptions_zh.json'
 const DESCRIPTION_API_URL: string =
-  'https://api.github.com/repos/Torry2022/turbo-ai-chat-harmonyos/contents/entry/src/main/resources/rawfile/model_descriptions_zh.json?ref=main'
+  'https://api.github.com/repos/Torry2022/turbo-ai-lab-harmonyos/contents/entry/src/main/resources/rawfile/model_descriptions_zh.json?ref=main'
 
 const CATALOG_CACHE_FILE: string = 'model-catalog-cache-v2.json'
 const INSTALLED_CATALOG_FILE: string = 'model-catalog-installs-v2.json'

@@ -809,6 +809,7 @@ struct Index {
             onSettings: () => { this.helpDialog = 'settings' },
             onAbout: () => this.showMenuInfo(true),
             status: this.viewModel.headerStatus(),
+            modelLoaded: this.viewModel.loaded,
             statusColor: this.viewModel.headerColor(),
             newChatEnabled: this.viewModel.canManageConversations(),
             showNewChat: this.activeTab === 0,

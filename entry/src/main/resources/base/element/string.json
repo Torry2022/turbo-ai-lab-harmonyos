@@ -2,15 +2,15 @@
   "string": [
     {
       "name": "module_desc",
-      "value": "Turbo AI Chat 本地智能聊天"
+      "value": "Turbo AI Lab 本地智能聊天"
     },
     {
       "name": "EntryAbility_desc",
-      "value": "Turbo AI Chat 本地智能聊天"
+      "value": "Turbo AI Lab 本地智能聊天"
     },
     {
       "name": "EntryAbility_label",
-      "value": "Turbo AI Chat"
+      "value": "Turbo AI Lab"
     },
     {
       "name": "microphone_permission_reason",

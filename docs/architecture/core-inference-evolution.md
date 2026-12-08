@@ -1,6 +1,6 @@
 # 核心推理链演进说明
 
-Turbo AI Chat 基于 [`Turbo1123/turbo-ai-chat-harmonyos`](https://github.com/Turbo1123/turbo-ai-chat-harmonyos) 开发。上游仓库在 [`f946a84`](https://github.com/Turbo1123/turbo-ai-chat-harmonyos/commit/f946a842c371fd2d00e0e33369ae8efc7b564474) 中实现了 Gemma 4 的端侧文本生成：ArkTS 通过 N-API 调用 C++，再由 MNN Runtime 加载模型并完成流式输出和多轮对话。
+Turbo AI Lab 基于 [`Turbo1123/turbo-ai-chat-harmonyos`](https://github.com/Turbo1123/turbo-ai-chat-harmonyos) 开发。上游仓库在 [`f946a84`](https://github.com/Turbo1123/turbo-ai-chat-harmonyos/commit/f946a842c371fd2d00e0e33369ae8efc7b564474) 中实现了 Gemma 4 的端侧文本生成：ArkTS 通过 N-API 调用 C++，再由 MNN Runtime 加载模型并完成流式输出和多轮对话。
 
 本仓库保留了这条基础链路，并在后续开发中补充了多模型加载、图片输入、生成控制、性能统计、模型管理和局域网 API 服务。本文记录这些改动在当前版本中的实现方式。
 
@@ -84,16 +84,16 @@ ChatViewModel / OpenAiApiServer
 
 ## 关键提交
 
-- [`12da6ad`](https://github.com/Torry2022/turbo-ai-chat-harmonyos/commit/12da6ad)：将图片数据接入 MNN 视觉推理；
-- [`cb00398`](https://github.com/Torry2022/turbo-ai-chat-harmonyos/commit/cb00398)：加入模型切换并支持 MiniCPM5；
-- [`0a418d9`](https://github.com/Torry2022/turbo-ai-chat-harmonyos/commit/0a418d9)：支持导入其他 MNN 模型；
-- [`27adf57`](https://github.com/Torry2022/turbo-ai-chat-harmonyos/commit/27adf57)：完善异常处理、资源释放和采样参数传递；
-- [`5ddf5f9`](https://github.com/Torry2022/turbo-ai-chat-harmonyos/commit/5ddf5f9)：整理模型生命周期和生成控制；
-- [`b9de26a`](https://github.com/Torry2022/turbo-ai-chat-harmonyos/commit/b9de26a)：补充停止原因和 token 统计；
-- [`b17106c`](https://github.com/Torry2022/turbo-ai-chat-harmonyos/commit/b17106c)：将页面中的推理逻辑拆分到状态层和服务层；
-- [`0e5c138`](https://github.com/Torry2022/turbo-ai-chat-harmonyos/commit/0e5c138)：将 HarmonyOS 端的 MNN Runtime 升级至 3.6.0。
+- [`12da6ad`](https://github.com/Torry2022/turbo-ai-lab-harmonyos/commit/12da6ad)：将图片数据接入 MNN 视觉推理；
+- [`cb00398`](https://github.com/Torry2022/turbo-ai-lab-harmonyos/commit/cb00398)：加入模型切换并支持 MiniCPM5；
+- [`0a418d9`](https://github.com/Torry2022/turbo-ai-lab-harmonyos/commit/0a418d9)：支持导入其他 MNN 模型；
+- [`27adf57`](https://github.com/Torry2022/turbo-ai-lab-harmonyos/commit/27adf57)：完善异常处理、资源释放和采样参数传递；
+- [`5ddf5f9`](https://github.com/Torry2022/turbo-ai-lab-harmonyos/commit/5ddf5f9)：整理模型生命周期和生成控制；
+- [`b9de26a`](https://github.com/Torry2022/turbo-ai-lab-harmonyos/commit/b9de26a)：补充停止原因和 token 统计；
+- [`b17106c`](https://github.com/Torry2022/turbo-ai-lab-harmonyos/commit/b17106c)：将页面中的推理逻辑拆分到状态层和服务层；
+- [`0e5c138`](https://github.com/Torry2022/turbo-ai-lab-harmonyos/commit/0e5c138)：将 HarmonyOS 端的 MNN Runtime 升级至 3.6.0。
 
-从上游基线到当前 `main` 分支的完整代码差异可通过 [`f946a84...main`](https://github.com/Torry2022/turbo-ai-chat-harmonyos/compare/f946a842...main) 查看。
+从上游基线到当前 `main` 分支的完整代码差异可通过 [`f946a84...main`](https://github.com/Torry2022/turbo-ai-lab-harmonyos/compare/f946a842...main) 查看。
 
 ## 兼容性说明
 

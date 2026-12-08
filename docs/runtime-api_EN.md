@@ -1,6 +1,6 @@
 # Runtime status API
 
-Once the app's API server is running, use `GET /turbo/runtime` to read runtime status. This Turbo AI Chat extension is available in both chat and decision service modes and follows the same authentication settings as other endpoints.
+Once the app's API server is running, use `GET /turbo/runtime` to read runtime status. This Turbo AI Lab extension is available in both chat and decision service modes and follows the same authentication settings as other endpoints.
 
 ```sh
 curl http://DEVICE_IP:8080/turbo/runtime -H "Authorization: Bearer <API Key>"

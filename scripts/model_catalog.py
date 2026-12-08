@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate and validate Turbo AI Chat's online model catalog."""
+"""Generate and validate Turbo AI Lab's online model catalog."""
 
 from __future__ import annotations
 
@@ -436,7 +436,7 @@ def write_catalog(path: Path, catalog: dict[str, Any]) -> None:
 
 
 def create_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="维护 Turbo AI Chat 在线模型目录")
+    parser = argparse.ArgumentParser(description="维护 Turbo AI Lab 在线模型目录")
     parser.add_argument("--catalog", type=Path, default=DEFAULT_CATALOG, help="catalog.json 路径")
     subparsers = parser.add_subparsers(dest="command", required=True)
 

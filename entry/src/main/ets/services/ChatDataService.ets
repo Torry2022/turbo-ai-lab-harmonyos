@@ -34,7 +34,7 @@ export class ChatDataService {
       const directory = `${workspace}/backup`
       await fs.mkdir(directory)
       const archive = await history.exportArchive(directory, id)
-      let name = `turbo-ai-chat-backup-${Date.now()}.zip`
+      let name = `turbo-ai-lab-backup-${Date.now()}.zip`
       let suffix = '对话备份|.zip'
       let source = `${workspace}/export.zip`
       if (id !== undefined) {

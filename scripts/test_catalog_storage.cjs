@@ -232,7 +232,7 @@ async function main() {
     const supplemental = requests.filter(request => !request.url.includes('meta.alicdn.com') && request.url !== 'https://modelscope.cn/api/v1/models' && !request.url.includes('model_descriptions_zh.json'));
     assert.equal(supplemental.length, 2);
     assert(supplemental[0].url.startsWith('https://raw.githubusercontent.com/'));
-    assert.equal(supplemental[1].url, 'https://api.github.com/repos/Torry2022/turbo-ai-chat-harmonyos/contents/model-catalog/catalog-v2.json?ref=main');
+    assert.equal(supplemental[1].url, 'https://api.github.com/repos/Torry2022/turbo-ai-lab-harmonyos/contents/model-catalog/catalog-v2.json?ref=main');
     assert.equal(supplemental[1].options.header.Accept, 'application/vnd.github.raw+json');
     assert.equal(destroyed, requests.length);
     assert.equal((await new ModelCatalogService().load('/test')).catalogVersion, remote.catalogVersion);
@@ -923,8 +923,8 @@ async function main() {
   });
   await check('description Raw failures use the Contents API and retain atomic cache recovery', async () => {
     remote = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../model-catalog/catalog-v2.json'), 'utf8'));
-    const raw = 'https://raw.githubusercontent.com/Torry2022/turbo-ai-chat-harmonyos/main/entry/src/main/resources/rawfile/model_descriptions_zh.json';
-    const api = 'https://api.github.com/repos/Torry2022/turbo-ai-chat-harmonyos/contents/entry/src/main/resources/rawfile/model_descriptions_zh.json?ref=main';
+    const raw = 'https://raw.githubusercontent.com/Torry2022/turbo-ai-lab-harmonyos/main/entry/src/main/resources/rawfile/model_descriptions_zh.json';
+    const api = 'https://api.github.com/repos/Torry2022/turbo-ai-lab-harmonyos/contents/entry/src/main/resources/rawfile/model_descriptions_zh.json?ref=main';
     urlResponses.set(raw, new Error('timeout'));
     urlResponses.set(api, {responseCode: 200, result: descriptions(2, '备用接口的描述')});
     const service = new ModelCatalogService(); await service.load('/test', descriptions(1)); await service.refresh('/test');

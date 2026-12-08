@@ -1,4 +1,4 @@
-# Turbo AI Chat 设备操作指南
+# Turbo AI Lab 设备操作指南
 
 供拿到仓库链接后协助操作设备的 AI 助手使用。先确认用户希望完成的任务，从对应章节开始。已经安装 App 的设备可以直接查模型或 API。
 
@@ -14,10 +14,12 @@
 
 ## 从仓库开始
 
-- 给到 GitHub 链接或 `Torry2022/turbo-ai-chat-harmonyos` 时，使用该仓库的 README 和本指南。只给 `turbo-ai-chat-harmonyos` 时，默认使用 [Torry2022 的仓库](https://github.com/Torry2022/turbo-ai-chat-harmonyos)。用户明确指定另一个仓库或版本时，以用户指定为准。
+- 给到 GitHub 链接或 `Torry2022/turbo-ai-lab-harmonyos` 时，使用该仓库的 README 和本指南。只给 `turbo-ai-lab-harmonyos` 或旧名 `turbo-buddy-harmonyos`、`turbo-ai-chat-harmonyos` 时，默认使用 [Torry2022 的仓库](https://github.com/Torry2022/turbo-ai-lab-harmonyos)。用户明确指定另一个仓库或版本时，以用户指定为准。
 - 根据上表定位任务，再查 `hdc list targets` 和目标设备上的 App。已安装且支持目标操作时可直接使用。连接多台设备时，先按名称或 ID 确定用户指定的设备。安装、启动、加载模型和启停服务均以用户交代的任务为准。
 - CLI 脚本在 `scripts/turbo.py`，Windows 启动器在 `scripts/turbo.cmd`。优先搭配同一 tag 或同一提交构建的 HAP。使用已安装的 App 时，先用 `status --json` 确认 `protocol` 为 `1`、`ready` 为 `true`，再检查 `features`。同一个版本号可能对应不同构建。
 - 需要安装时，查目标仓库的 Release 附件和校验清单。最新 Release 缺少所需功能时，可先使用 App 界面已有的入口，或经用户同意后从包含该功能的提交构建 HAP。缺少签名配置，或首次启用命令行控制时，请用户在本机完成对应操作。
+
+从源码构建时，Windows 工作目录应避免空格。当前构建工具可能在含空格的路径下漏打包原生运行库。签名安装前检查 HAP 中包含 `libs/arm64-v8a/libMNN.so`，不能只以构建成功为准。
 
 ## 识别设备
 
@@ -31,7 +33,7 @@ hdc -t DEVICE_ID shell aa start -a EntryAbility -b com.torry.turbochat
 
 ## 下载与安装
 
-- 从当前仓库的 [GitHub Releases](https://github.com/Torry2022/turbo-ai-chat-harmonyos/releases/latest) 查询最新正式版本。自动化可使用 GitHub 的 [`GET /repos/{owner}/{repo}/releases/latest`](https://docs.github.com/en/rest/releases/releases#get-the-latest-release)。在返回的 `assets` 中，用 `browser_download_url` 下载唯一匹配的 `turbo-ai-chat-harmonyos-<tag>-unsigned.hap` 与同一 Release 的 `SHA256SUMS`。GitHub 自动生成的源码压缩包只是源码。若用户指定了版本，查询对应 tag 的 Release。
+- 从当前仓库的 [GitHub Releases](https://github.com/Torry2022/turbo-ai-lab-harmonyos/releases/latest) 查询最新正式版本。自动化可使用 GitHub 的 [`GET /repos/{owner}/{repo}/releases/latest`](https://docs.github.com/en/rest/releases/releases#get-the-latest-release)。在返回的 `assets` 中，用 `browser_download_url` 下载唯一匹配的 `turbo-ai-lab-harmonyos-<tag>-unsigned.hap`（旧版附件也可能使用 `turbo-buddy-harmonyos-<tag>-unsigned.hap` 或 `turbo-ai-chat-harmonyos-<tag>-unsigned.hap`，以该 Release 的附件名为准）与同一 Release 的 `SHA256SUMS`。GitHub 自动生成的源码压缩包只是源码。若用户指定了版本，查询对应 tag 的 Release。
 - 将未签名 HAP 的 SHA-256 和清单中同名文件的值比对。PowerShell 可用 `Get-FileHash -Algorithm SHA256`。核对版本、包名和目标设备后再签名。
 - 使用 DevEco SDK 的 [`hap-sign-tool sign-app`](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/ide-hmos-command-line-building-app/) 对下载的 HAP 签名，输出到另一个文件。需要本机已有的密钥库、密钥别名、应用证书和签名 Profile。调试 Profile 须匹配包名，包含目标设备。可复用 DevEco 已配置的签名材料。缺少材料时请用户在 DevEco 完成签名配置。签名密码和 API Key 由本机安全输入或读取，避免写进聊天、文档和日志。以下命令使用 Bash 环境变量。Windows PowerShell 的变量语法为 `$env:变量名`。
 
@@ -40,13 +42,13 @@ hdc -t DEVICE_ID shell aa start -a EntryAbility -b com.torry.turbochat
     -keyAlias "$HAP_KEY_ALIAS" -signAlg SHA256withECDSA \
     -keystoreFile "$HAP_KEYSTORE" -keystorePwd "$HAP_KEYSTORE_PASSWORD" \
     -keyPwd "$HAP_KEY_PASSWORD" -appCertFile "$HAP_CERT" -profileFile "$HAP_PROFILE" \
-    -inFile "$HAP_UNSIGNED" -outFile ./turbo-ai-chat-signed.hap
+    -inFile "$HAP_UNSIGNED" -outFile ./turbo-ai-lab-signed.hap
   ```
 
 - 用下面的命令安装。覆盖升级须沿用设备上已安装版本的包名及兼容的签名身份。遇到签名冲突，保留原 App 和数据，并报告错误原因。
 
 ```sh
-hdc -t DEVICE_ID install -r ./turbo-ai-chat-signed.hap
+hdc -t DEVICE_ID install -r ./turbo-ai-lab-signed.hap
 hdc -t DEVICE_ID shell bm dump -n com.torry.turbochat
 ```
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Control Turbo AI Chat on a HarmonyOS device through HDC."""
+"""Control Turbo AI Lab on a HarmonyOS device through HDC."""
 import argparse
 import base64
 import contextlib
@@ -231,7 +231,7 @@ def rerank(args, device):
 
 
 def parser():
-    root = argparse.ArgumentParser(prog="turbo", description="Control Turbo AI Chat on a connected HarmonyOS device.")
+    root = argparse.ArgumentParser(prog="turbo", description="Control Turbo AI Lab on a connected HarmonyOS device.")
     root.add_argument("--device", default=os.environ.get("TURBO_DEVICE"), help="HDC device ID, or set TURBO_DEVICE.")
     root.add_argument("--timeout", type=float, default=240, help="Request timeout in seconds (default: 240).")
     add_output(root)

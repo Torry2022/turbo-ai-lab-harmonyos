@@ -80,7 +80,7 @@ export struct DesktopTitleBar {
         this.Action('应用设置…', 'desktop-appearance', true, () => this.onSettings())
       } else {
         this.Action('快捷键说明', 'desktop-shortcuts', true, () => this.onShortcuts())
-        this.Action('关于 Turbo AI Chat', 'desktop-about', true, () => this.onAbout())
+        this.Action('关于 Turbo AI Lab', 'desktop-about', true, () => this.onAbout())
       }
     }
     .width(208).padding(6)
@@ -93,7 +93,7 @@ export struct DesktopTitleBar {
     Row({ space: 4 }) {
       Row({ space: 8 }) {
         if (this.barWidth - this.controlsWidth >= 390) {
-          Text('Turbo AI Chat').fontSize(14).fontColor($r('sys.color.font_primary'))
+          Text('Turbo AI Lab').fontSize(14).fontColor($r('sys.color.font_primary'))
             .maxLines(1)
         }
       }
