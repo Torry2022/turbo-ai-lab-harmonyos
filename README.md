@@ -338,8 +338,7 @@ Turbo AI Lab 是面向 HarmonyOS NEXT 的本地 AI 应用，能够在手机、�
 
 ## 截图
 
-
-Pura 70 Pro+ 浅色模式真机截图，使用 v2.6.0 通用版。
+Pura 70 Pro+ 浅色模式真机截图，使用 v2.6.0。
 
 <table width="100%">
   <tr>
@@ -349,34 +348,34 @@ Pura 70 Pro+ 浅色模式真机截图，使用 v2.6.0 通用版。
     <th width="25%">监控</th>
   </tr>
   <tr>
-    <td width="25%"><img src="docs/images/chat.jpg" alt="聊天" width="100%"></td>
-    <td width="25%"><img src="docs/images/models.jpg" alt="模型" width="100%"></td>
-    <td width="25%"><img src="docs/images/service.jpg" alt="API 服务" width="100%"></td>
-    <td width="25%"><img src="docs/images/monitor.jpg" alt="监控" width="100%"></td>
+    <td width="25%"><img src="docs/images/chat.png" alt="聊天" width="100%"></td>
+    <td width="25%"><img src="docs/images/models.png" alt="模型" width="100%"></td>
+    <td width="25%"><img src="docs/images/service.png" alt="API 服务" width="100%"></td>
+    <td width="25%"><img src="docs/images/monitor.png" alt="监控" width="100%"></td>
   </tr>
 </table>
 
-MateBook Pro S 最大化窗口全屏截图，使用 v2.6.0 通用版。
+MateBook Pro S 最大化窗口全屏截图，使用 v2.6.0。
 
-![PC 对话与历史栏](docs/images/pc-chat.jpg)
+![PC 对话与历史栏](docs/images/pc-chat.png)
 
 <details>
 <summary>PC 模型配置与手机模型广场</summary>
 
-![PC 模型配置](docs/images/pc-models.jpg)
+![PC 模型配置](docs/images/pc-models.png)
 
-<img src="docs/images/model-gallery.jpg" alt="手机模型广场" width="360">
+<img src="docs/images/model-gallery.png" alt="手机模型广场" width="360">
 
 </details>
 
 <details>
 <summary>平板横屏对话与模型配置</summary>
 
-MatePad Edge 浅色模式真机截图，使用 v2.6.0 通用版。
+MatePad Edge 浅色模式真机截图，使用 v2.6.0。
 
-![平板对话](docs/images/tablet-chat.jpg)
+![平板对话](docs/images/tablet-chat.png)
 
-![平板模型配置](docs/images/tablet-models.jpg)
+![平板模型配置](docs/images/tablet-models.png)
 
 </details>
 

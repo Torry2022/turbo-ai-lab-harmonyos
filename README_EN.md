@@ -338,8 +338,7 @@ Turbo AI Lab is a local AI application for HarmonyOS NEXT that runs a range of M
 
 ## Screenshots
 
-
-Pura 70 Pro+ screenshots from the v2.6.0 public build in Light mode.
+Pura 70 Pro+ screenshots from the v2.6.0 build in Light mode.
 
 <table width="100%">
   <tr>
@@ -349,34 +348,34 @@ Pura 70 Pro+ screenshots from the v2.6.0 public build in Light mode.
     <th width="25%">Monitor</th>
   </tr>
   <tr>
-    <td width="25%"><img src="docs/images/chat.jpg" alt="Chat" width="100%"></td>
-    <td width="25%"><img src="docs/images/models.jpg" alt="Models" width="100%"></td>
-    <td width="25%"><img src="docs/images/service.jpg" alt="API Service" width="100%"></td>
-    <td width="25%"><img src="docs/images/monitor.jpg" alt="Monitor" width="100%"></td>
+    <td width="25%"><img src="docs/images/chat.png" alt="Chat" width="100%"></td>
+    <td width="25%"><img src="docs/images/models.png" alt="Models" width="100%"></td>
+    <td width="25%"><img src="docs/images/service.png" alt="API Service" width="100%"></td>
+    <td width="25%"><img src="docs/images/monitor.png" alt="Monitor" width="100%"></td>
   </tr>
 </table>
 
-Full-screen captures of the maximized MateBook Pro S window from the v2.6.0 public build.
+Full-screen captures of the maximized MateBook Pro S window from the v2.6.0 build.
 
-![PC conversation and history](docs/images/pc-chat.jpg)
+![PC conversation and history](docs/images/pc-chat.png)
 
 <details>
 <summary>PC model settings and the phone Model Gallery</summary>
 
-![PC model settings](docs/images/pc-models.jpg)
+![PC model settings](docs/images/pc-models.png)
 
-<img src="docs/images/model-gallery.jpg" alt="Phone Model Gallery" width="360">
+<img src="docs/images/model-gallery.png" alt="Phone Model Gallery" width="360">
 
 </details>
 
 <details>
 <summary>Tablet landscape conversation and model settings</summary>
 
-Light mode on a MatePad Edge, captured with the v2.6.0 public build.
+Light mode on a MatePad Edge, captured with the v2.6.0 build.
 
-![Tablet conversation](docs/images/tablet-chat.jpg)
+![Tablet conversation](docs/images/tablet-chat.png)
 
-![Tablet model settings](docs/images/tablet-models.jpg)
+![Tablet model settings](docs/images/tablet-models.png)
 
 </details>
 
