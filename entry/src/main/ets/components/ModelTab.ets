@@ -1351,9 +1351,18 @@ export struct ModelTab {
       }, (entry: LoadedModelEntry) => `${entry.type}-${entry.name}`)
       Divider().color($r('app.color.divider')).opacity(0.6)
       Row({ space: 12 }) {
-        this.ModelSummaryMetric('应用内存', this.resourceStats.appRss, $r('app.color.text_title'))
-        this.ModelSummaryMetric('系统可用内存', this.resourceStats.systemMemAvailable.split(' 可用')[0],
-          colorForAvailableMemory(this.resourceStats.systemMemAvailable, $r('app.color.text_title')))
+        Column({ space: 3 }) {
+          Text('应用内存').fontSize(11).fontColor($r('app.color.text_stat_label')).width('100%')
+          Text(this.resourceStats.appRss).fontSize(16).fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.text_title')).maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
+        }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+        Column({ space: 3 }) {
+          Text('系统可用内存').fontSize(11).fontColor($r('app.color.text_stat_label')).width('100%')
+          Text(this.resourceStats.systemMemAvailable.split(' 可用')[0]).fontSize(16).fontWeight(FontWeight.Medium)
+            .fontColor(colorForAvailableMemory(this.resourceStats.systemMemAvailable, $r('app.color.text_title')))
+            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
+        }.alignItems(HorizontalAlign.Start).layoutWeight(1)
       }.width('100%')
     }.width('100%').padding(12).backgroundColor($r('app.color.card')).borderRadius($r('app.float.card_radius'))
   }
