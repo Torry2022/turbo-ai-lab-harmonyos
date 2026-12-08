@@ -16,6 +16,9 @@ for (const node of ast.statements.filter(ts.isImportDeclaration)) {
     context[name] = /^[A-Z_]+$/.test(name) ? 0 : Stub;
   }
 }
+context.OpenAiApiServer = class extends Stub {
+  constructor(callbacks, controlRequest) { super(); this.controlRequest = controlRequest; }
+};
 let layaReady = false;
 context.isDecisionReady = () => layaReady;
 let decisionLoaded = false;
@@ -70,6 +73,17 @@ for (const mode of ['chat', 'decision', 'rerank']) {
 }
 console.log('PASS service capabilities use loaded models and runtime states without selected-model fallbacks');
 (async () => {
+  const controlView = new context.exports.ChatViewModel();
+  const observedWrites = [];
+  const observedView = new Proxy(controlView, {
+    set(target, key, value) { observedWrites.push(key); target[key] = value; return true; }
+  });
+  controlView.handleCliCommand = async function () { this.loaded = true; return {}; };
+  observedView.bindNotify(() => {});
+  await observedView.cliServer.controlRequest('{}');
+  assert.equal(observedWrites.includes('loaded'), true, 'CLI mutations must pass through the observed view model');
+  console.log('PASS CLI callbacks preserve the observable receiver');
+
   const view = new context.exports.ChatViewModel();
   view.notify = view.notifyAndScroll = view.saveApiServerSettings = view.appendApiServerLog = () => {};
   view.builtinModelInstallService.getInstalledDownloadSpec = () => undefined;

@@ -327,7 +327,7 @@ export class ChatViewModel {
     }
   }
   private apiServer: OpenAiApiServer = new OpenAiApiServer(this.apiCallbacks)
-  private cliServer: OpenAiApiServer = new OpenAiApiServer(this.apiCallbacks, (body: string) => this.handleCliCommand(body))
+  private cliServer: OpenAiApiServer = new OpenAiApiServer(this.apiCallbacks)
   cliControlEnabled: boolean = false
   cliControlChanging: boolean = false
   cliControlKey: string = ''
@@ -382,6 +382,8 @@ export class ChatViewModel {
 
   bindNotify(callback: () => void, postFrame?: (callback: () => void) => void): void {
     this.notifyCallback = callback
+    // Bind after ArkUI wraps the view model so CLI changes notify its observers.
+    this.cliServer = new OpenAiApiServer(this.apiCallbacks, (body: string) => this.handleCliCommand(body))
     if (postFrame !== undefined) this.postStreamFrame = postFrame
   }
 
