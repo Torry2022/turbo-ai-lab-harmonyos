@@ -1,6 +1,6 @@
 # 运行状态 API
 
-启动 App 的 API 服务后，使用 `GET /turbo/runtime` 读取运行状态。它是 Turbo AI Lab 的扩展接口，聊天服务和决策服务均可使用，鉴权设置与其他端点一致。
+启动 App 的 API 服务后，使用 `GET /turbo/runtime` 读取运行状态。它是 Turbo AI Lab 的扩展接口，与对话、决策、向量和重排接口共用服务与鉴权设置。
 
 ```sh
 curl http://设备IP:8080/turbo/runtime -H "Authorization: Bearer <API Key>"

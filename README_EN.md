@@ -1,9 +1,9 @@
 # Turbo AI Lab
 
 > [!IMPORTANT]
-> **Turbo AI Chat is now Turbo AI Lab!**
+> **This project is now Turbo AI Lab!**
 >
-> v2.6.0 introduces the new Buddy icon and a refreshed launch screen.
+> v2.6.0 also introduces the new Buddy icon and a refreshed launch screen.
 
 [中文](README.md) | English
 
@@ -11,9 +11,9 @@
 ![HarmonyOS](https://img.shields.io/badge/HarmonyOS-NEXT-orange)
 ![Runtime](https://img.shields.io/badge/runtime-MNN%20CPU-green)
 
-![Turbo AI Lab hero](docs/images/hero-en.png)
+![Turbo AI Lab light and dark interface poster](docs/images/hero-en.png)
 
-**Turbo AI Lab is a HarmonyOS NEXT native on-device LLM chat application** that runs text and multimodal models locally on HarmonyOS phones, tablets, and PCs. It is built with ArkTS, C++ N-API, and MNN Runtime, ships profiles for Qwen3-4B-Instruct, MiniCPM5-1B, and Gemma-4-E2B-it, and can add compatible MNN models through the Model Gallery or local import. The app also includes streaming chat, model switching, image understanding, runtime monitoring, and an OpenAI-compatible LAN API.
+**Turbo AI Lab is a local AI application for HarmonyOS NEXT** that runs and manages compatible MNN models on HarmonyOS phones, tablets, and PCs, supporting conversation, decision-making, text embeddings, and reranking. You can have text conversations and ask questions about images in the app, or access the device's models through the API and Turbo CLI to integrate local inference into your own applications and workflows. Inference runs on the device, and models can be used offline once installed.
 
 > This version is built on MNN development snapshot [`f0b6105c`](https://github.com/alibaba/MNN/commit/f0b6105c5c7f901b1531dd4c23afa8a00b454db3). Use the build scripts described below when compiling the runtime yourself.
 
@@ -29,12 +29,13 @@ The project includes [MNN compatibility patches](third_party/mnn/patches/README.
 - [Screenshots](#screenshots)
 - [OpenAI-Compatible API Server](#openai-compatible-api-server)
 - [Install from HAP](#install-from-hap)
-- [Model Management](#model-management)
+- [Model Management](#model-management-1)
+- [PC-side Model Download Scripts](#pc-side-model-download-scripts)
 - [Model Format](#model-format)
 - [Inference Backend and Performance](#inference-backend-and-performance)
 - [Architecture](#architecture)
 - [Native API](#native-api)
-- [Development checks](#development-checks)
+- [Testing and Debugging](#testing-and-debugging)
 - [License](#license)
 - [Project Origin and Evolution](#project-origin-and-evolution)
 - [Acknowledgments](#acknowledgments)
@@ -228,7 +229,7 @@ The project can serve as a development and integration reference for local AI ap
 | Device | ARM64 HarmonyOS phone, tablet, or PC (`phone` / `tablet` / `2in1`). The emulator is not the target environment for local MNN inference in this project |
 | RAM | 8 GB or more is recommended for Qwen3-4B-Instruct / Gemma-4-E2B-it. MiniCPM5-1B and other lightweight models are better suited to devices with less RAM |
 | Storage | The HAP is small; model weights dominate storage. A single MNN model directory usually requires several GB |
-| Network | In-app model-market installation downloads from ModelScope, so first-time model installation requires ModelScope access |
+| Network | Online downloads require access to the selected model source (ModelScope, Hugging Face or Modelers, depending on the model). Models can also be imported and run offline |
 
 ## Quick Start
 
@@ -338,8 +339,7 @@ Turbo AI Lab is a local AI application for HarmonyOS NEXT that runs a range of M
 
 ## Screenshots
 
-
-Pura 70 Pro+ screenshots from the v2.6.0 public build in Light mode.
+Pura 70 Pro+ screenshots from the v2.6.0 build in Light mode.
 
 <table width="100%">
   <tr>
@@ -349,34 +349,34 @@ Pura 70 Pro+ screenshots from the v2.6.0 public build in Light mode.
     <th width="25%">Monitor</th>
   </tr>
   <tr>
-    <td width="25%"><img src="docs/images/chat.jpg" alt="Chat" width="100%"></td>
-    <td width="25%"><img src="docs/images/models.jpg" alt="Models" width="100%"></td>
-    <td width="25%"><img src="docs/images/service.jpg" alt="API Service" width="100%"></td>
-    <td width="25%"><img src="docs/images/monitor.jpg" alt="Monitor" width="100%"></td>
+    <td width="25%"><img src="docs/images/chat.png" alt="Chat" width="100%"></td>
+    <td width="25%"><img src="docs/images/models.png" alt="Models" width="100%"></td>
+    <td width="25%"><img src="docs/images/service.png" alt="API Service" width="100%"></td>
+    <td width="25%"><img src="docs/images/monitor.png" alt="Monitor" width="100%"></td>
   </tr>
 </table>
 
-Full-screen captures of the maximized MateBook Pro S window from the v2.6.0 public build.
+Full-screen captures of the maximized MateBook Pro S window from the v2.6.0 build.
 
-![PC conversation and history](docs/images/pc-chat.jpg)
+![PC conversation and history](docs/images/pc-chat.png)
 
 <details>
 <summary>PC model settings and the phone Model Gallery</summary>
 
-![PC model settings](docs/images/pc-models.jpg)
+![PC model settings](docs/images/pc-models.png)
 
-<img src="docs/images/model-gallery.jpg" alt="Phone Model Gallery" width="360">
+<img src="docs/images/model-gallery.png" alt="Phone Model Gallery" width="360">
 
 </details>
 
 <details>
 <summary>Tablet landscape conversation and model settings</summary>
 
-Light mode on a MatePad Edge, captured with the v2.6.0 public build.
+Light mode on a MatePad Edge, captured with the v2.6.0 build.
 
-![Tablet conversation](docs/images/tablet-chat.jpg)
+![Tablet conversation](docs/images/tablet-chat.png)
 
-![Tablet model settings](docs/images/tablet-models.jpg)
+![Tablet model settings](docs/images/tablet-models.png)
 
 </details>
 
@@ -414,7 +414,7 @@ On PCs and 2-in-1 devices, an active API service or model task requests a system
 
 Compatible vision models accept multiple images in one turn and preserve their selection order. Reopen the conversation to ask about a specific image. The app counts tokens using the model’s chat template, reserves room for the reply, and keeps recent complete exchanges within the model and device budgets. When accumulated images reach the per-request limit, earlier image exchanges are left out of the current context and stay in the conversation history.
 
-The chat API accepts text and image input, serves the currently loaded chat model, and processes one generation request at a time. For models that emit `<think>`, `/v1/chat/completions` returns reasoning in `reasoning_content`, while `/v1/responses` returns a separate reasoning output item; the final answer remains in the regular text field. Non-streaming Chat Completions reports runtime-measured input and output token counts in `usage`. Streaming requests can set `stream_options.include_usage: true` to receive a final usage chunk. When counts are unavailable or output tokens are estimated, non-streaming Chat Completions omits `usage` and the streaming usage chunk reports null. Responses returns `usage: null` when its count breakdown is incomplete, including responses with reasoning output. The server runs with the app and stops when the app exits. The device and client must be reachable on the same LAN.
+The chat API accepts text and image input, serves the currently loaded chat model, and processes one generation request at a time. For models that emit `<think>`, `/v1/chat/completions` returns reasoning in `reasoning_content`, while `/v1/responses` returns a separate reasoning output item; the final answer remains in the regular text field. Non-streaming Chat Completions reports runtime-measured input and output token counts in `usage`. Streaming requests can set `stream_options.include_usage: true` to receive a final usage chunk. When counts are unavailable or output tokens are estimated, non-streaming Chat Completions omits `usage` and the streaming usage chunk reports null. Responses returns `usage: null` when its count breakdown is incomplete, including responses with reasoning output. The server runs with the app and stops when the app exits. Clients can connect through the device's loopback address, its LAN address, or HDC port forwarding.
 
 With an image-capable model loaded, `/v1/chat/completions` accepts `text` and `image_url` parts in a user message's `content` array. `/v1/responses` uses `input_text` and `input_image`. Supply a PNG, JPEG or WebP Base64 Data URL, or a directly accessible public HTTP/HTTPS URL. With a compatible vision model, a user message can contain multiple image parts, processed in order. Clients must preserve the original image order and include the message history for follow-up questions. Remote images are limited to 10 MiB, a 30-second download and three redirects. Source images must not exceed 40 million pixels. Resized images can total up to 5.12 million pixels per request. The API request body is limited to 1 MiB, so use a URL for larger images. Input token counts include both images and text. If a model declares its context capacity and an image API request exceeds it, the API returns an error. Clients can shorten the input or reduce the reserved output.
 
@@ -507,7 +507,7 @@ Select “向量” (Embeddings) on the Models page, download a model from the M
 
 ### Decision API
 
-Select and load a model in the Decision Model category, then call `/v1/decisions`. One decision model can be loaded at a time. Release it before switching to another. Chat, decision, and reranking models are managed separately while the API server remains running.
+Select and load a model in the Decision Model category, then call `/v1/decisions`. One decision model can be loaded at a time. Release it before switching to another. Chat, decision, embedding and reranking models are managed separately while the API server remains running.
 
 Download Laya and H2O-Lightning from the Decision Models category in the Model Gallery, then select and load them on the Model page. Choose between H2O-Lightning INT4 and INT8 to see each package's download size and installation status.
 
@@ -531,27 +531,29 @@ You can also sideload the HAP with [Xiaobai Debug Assistant](https://github.com/
 
 ## Model Management
 
-Download a reranking model from the Model Gallery and load it under Models → Reranking models to score candidate passages through [`/v1/rerank`](docs/rerank-api_EN.md). The endpoint shares the chat server address and authentication.
+Select Chat, Decision, Embedding or Reranking on the Models page to install, import and load compatible models in that category. The four categories are managed separately and share one API server.
 
-The recommended path is to install models from the in-app Model Gallery. If you already have a compatible package, select its category to import a folder or ZIP, or transfer the directory over HDC.
-
-- **Model Gallery**: browse and download conversation, decision, embedding or reranking models, starting in the category selected on the Model tab. Cards use two columns in wide windows and one column on phones and in narrow windows. Conversation and embedding models come from the official MNN gallery, with bge-small-zh-v1.5 retained as a supplemental embedding source. Qwen3-Reranker models come from the MNN organization on ModelScope, and Laya and H2O-Lightning are provided for decisions. The conversation catalog filters out embedding, safety-classification, pretrained completion and other non-conversation models. Package versions with confirmed configuration problems are rejected with an explanation before weights are downloaded. Before downloading weights, the app validates the configuration and pins the file revision. ModelScope is the default. For models with alternate repositories, choose Hugging Face or Modelers in the download dialog. Switching repositories starts a new download. The app uses the newest valid official catalog from the bundled copy, its cache, or the online catalog. The bundled catalog is available on the first launch, even offline. Capability tags support filtering; they do not mean every listed model has been tested in this app on a device. Card summaries update from a separate online description file and are cached with the gallery; models without a curated entry keep their default description.
-- **Folder import**: select a complete MNN model directory through the system picker. The app checks available storage, then copies and validates the files without changing the source directory. If the picker cannot open, retry or use zip import.
-- **Zip import**: select a ZIP containing a complete MNN model directory. The app checks space for the staging copy; extraction needs additional space. Error messages identify the failed stage: copying, extraction, validation, or saving. The app does not impose a 2 GB limit, but large imports still depend on system support and available storage.
+- **Model Gallery**: browse and download models by category. ModelScope is the default; some models also offer Hugging Face or Modelers. Switching sources starts a new download from the selected repository. The bundled catalog can be browsed offline; online refreshes update the catalog and summaries. Capability tags support filtering and do not mean every model has been tested on a device.
+- **Folder import**: select a complete MNN model directory through the system picker. The app checks available storage, then copies and validates the files without changing the source directory. If the picker cannot open, retry or use ZIP import.
+- **ZIP import**: select a ZIP containing a complete MNN model directory. The app checks space for the staging copy; extraction needs additional space. Error messages identify the failed stage: copying, extraction, validation, or saving. The app does not impose a 2 GB limit, but large imports still depend on system support and available storage.
 - **Manual directory transfer**: useful for large models, offline imports, or when ZIP import fails. Push the directory, then scan it under Model Management.
+
+Before downloading, the app checks the configuration and required files for the model type and pins the repository revision. Packages with confirmed configuration problems show the specific reason. Conversation and embedding catalogs use the official MNN catalog with supplemental models; decision and reranking compatibility is listed below.
 
 Select a category on the Models page to import a folder or ZIP, or scan a directory copied to the device. From a computer, use `turbo model import LOCAL_DIRECTORY --type TYPE` to transfer and register the package. The following package formats are supported.
 
-| Category | Supported local packages |
+| Model type | Supported local packages |
 | --- | --- |
-| Chat | A complete MNN chat package with its chat configuration, tokenizer and weights. Multimodal packages also require the matching vision files. |
-| Decision | A Laya FP16 package matching the gallery format, or a complete MNN package using the H2O-Lightning v1.4.2 decision format. |
-| Embedding | Recognized MNN text encoder packages, such as the BGE and GTE packages in the gallery. A standalone encoder graph with an external tokenizer cannot be imported directly. |
-| Reranking | Only the supported official MNN Qwen3-Reranker 0.6B, 4B and 8B packages. Import checks the model graph fingerprint and weight file size. |
+| Chat `chat` | A complete MNN chat package with its chat configuration, tokenizer and weights. Multimodal packages also require the matching vision files. |
+| Decision `decision` | A Laya FP16 package matching the gallery format, or a complete MNN package using the H2O-Lightning v1.4.2 decision format. |
+| Embedding `embedding` | Recognized MNN text encoder packages, such as the BGE and GTE packages in the gallery. A standalone encoder graph with an external tokenizer cannot be imported directly. |
+| Reranking `rerank` | Only the supported official MNN Qwen3-Reranker 0.6B, 4B and 8B packages. Import checks the model graph fingerprint and weight file size. Once loaded, use [`/v1/rerank`](docs/rerank-api_EN.md). |
 
 See the [device operations guide](docs/agent-device-guide.md#准备与导入模型) for transfer directories and commands.
 
 ### Manually Push Chat Models
+
+Replace `DEVICE_ID` in these commands with the target device ID shown by `hdc list targets`.
 
 The model directory must be in **MNN format** — exported via MNN `llmexport.py` from HuggingFace weights, containing `config.json`, `llm_config.json`, tokenizer file, `llm.mnn`, `llm.mnn.weight`, etc. Original HuggingFace safetensors, GGUF, and MLX weights cannot be used directly.
 
@@ -561,14 +563,16 @@ Use the following commands to restore built-in model directories when in-app dow
 
 ```sh
 cd models
-hdc file send -b com.torry.turbochat gemma-4-E2B-it-MNN /data/storage/el2/base/haps/entry/files/
-hdc file send -b com.torry.turbochat MiniCPM5-1B-MNN /data/storage/el2/base/haps/entry/files/
-hdc file send -b com.torry.turbochat Qwen3-4B-Instruct-2507-MNN /data/storage/el2/base/haps/entry/files/
+hdc -t DEVICE_ID file send -b com.torry.turbochat gemma-4-E2B-it-MNN /data/storage/el2/base/haps/entry/files/
+hdc -t DEVICE_ID file send -b com.torry.turbochat MiniCPM5-1B-MNN /data/storage/el2/base/haps/entry/files/
+hdc -t DEVICE_ID file send -b com.torry.turbochat Qwen3-4B-Instruct-2507-MNN /data/storage/el2/base/haps/entry/files/
 ```
 
 > The `-b` flag specifies the bundle name and is required to write into the app sandbox.
 
 #### Registering a pushed model as an import
+
+Before the first manual transfer, open Models → Chat → Model Management and select Scan Pushed Directories once to create `model-imports/`. Scan again after the complete directory has been transferred.
 
 To register a pushed model as an imported model:
 
@@ -578,13 +582,13 @@ To register a pushed model as an imported model:
 
    ```sh
    cd models
-   hdc file send -b com.torry.turbochat Qwen3-4B-Instruct-2507-MNN /data/storage/el2/base/haps/entry/files/model-imports/
+   hdc -t DEVICE_ID file send -b com.torry.turbochat Qwen3-4B-Instruct-2507-MNN /data/storage/el2/base/haps/entry/files/model-imports/
    ```
 
 4. Verify the directory on the device:
 
    ```sh
-   hdc shell -b com.torry.turbochat ls -la data/storage/el2/base/haps/entry/files/model-imports/Qwen3-4B-Instruct-2507-MNN
+   hdc -t DEVICE_ID shell -b com.torry.turbochat ls -la /data/storage/el2/base/haps/entry/files/model-imports/Qwen3-4B-Instruct-2507-MNN
    ```
 
    The directory should contain `config.json`, `llm_config.json`, `llm.mnn`, `llm.mnn.weight`, and tokenizer files.
@@ -626,7 +630,7 @@ The app uses **MNN model directory** format. Built-in models are downloaded from
 
 ## Inference Backend and Performance
 
-On the Models page, run a trial from the Currently Loaded card to test the current chat model with a fixed prompt. Open Trial History at the top of the model list. Records appear newest first and can be filtered by model. Open a single run or choose Compare to select two runs. Changing the filter keeps your selections. The details show the actual thread and token counts, client TTFT, prefill time, generation rate, and peak sampled app memory.
+On the Models page, run a trial from the Currently Loaded card to test the current chat model with a fixed prompt. Open Trial History at the top of the model list. Records appear newest first and can be filtered by model. Open a single run or choose Compare to select two runs. Changing the filter keeps your selections. The details show the actual thread and token counts, TTFT, prefill time, generation rate, and peak sampled app memory.
 
 If a model fails to load, you can retry or copy diagnostics from the dialog. If the app exits during loading, reopen it and select the affected model on the Models page to see the interrupted attempt.
 
@@ -634,7 +638,7 @@ The current version runs local inference with the **MNN CPU backend**. GPU / NPU
 
 To build MNN yourself, use the pinned commit above with the repository's [PowerShell](scripts/build_mnn_ohos.ps1) or [Shell](scripts/build_mnn_ohos.sh) build script. Specify the source directory with the `-MnnRoot` parameter or the `MNN_ROOT` environment variable, respectively. Build version and patch details are recorded in `BUILD_INFO.json`.
 
-On-device LLM decoding includes token-by-token serial stages, and actual throughput can also be limited by memory bandwidth, cache contention, and system thermal control. Client TTFT uses a monotonic clock and stops when the app receives the first model text, including reasoning. Chat timing starts before input preparation. Model trials start timing at each generation call. TPOT and tokens/s use the interval from the first output callback to completion and the native output-token count. When token counts are estimated by re-tokenizing the output, the count and derived rates are marked as approximate. Evaluate these metrics together with app CPU, app memory, and device temperature.
+On-device LLM decoding includes token-by-token serial stages, and actual throughput can also be limited by memory bandwidth, cache contention, and system thermal control. TTFT uses a monotonic clock and stops when the app receives the first model text, including reasoning. Chat timing starts before input preparation. Model trials start timing at each generation call. TPOT and tokens/s use the interval from the first output callback to completion and the native output-token count. When token counts are estimated by re-tokenizing the output, the count and derived rates are marked as approximate. Evaluate these metrics together with app CPU, app memory, and device temperature.
 
 ## Architecture
 
@@ -642,17 +646,19 @@ On-device LLM decoding includes token-by-token serial stages, and actual through
 ChatViewModel / OpenAiApiServer
     |-- GenerationWorkflow / NativeInferenceService
     |-- DecisionService
+    |-- EmbeddingService
     `-- RerankerService
                 |
        N-API Bridge (libentry.so)
     |-- MnnLlmRunner       text / image
     |-- Laya / H2O         decisions
+    |-- MNN Embedding      text vectors
     `-- MNN Reranker       scoring
                 |
        MNN Runtime / CPU Backend
 ```
 
-The conversation, decision and reranking paths share the MNN CPU runtime. A shared execution permit coordinates model tasks; the models can remain loaded independently. Installation, import, preflight checks and loading records are managed in ArkTS. The local API uses these same runtime paths. See [Core Inference Pipeline Evolution](docs/architecture/core-inference-evolution.md).
+The conversation, decision, embedding and reranking paths share the MNN CPU runtime. A shared execution permit coordinates model tasks; the models can remain loaded independently. Installation, import, preflight checks and loading records are managed in ArkTS. The local API uses these same runtime paths. See [Core Inference Pipeline Evolution](docs/architecture/core-inference-evolution.md).
 
 ## Native API
 
@@ -660,9 +666,10 @@ ArkTS accesses the Native bridge through `libentry.so`. The maintained signature
 
 - Conversation generation prepares the actual input, then runs text, raw-prompt or image inference, returning text, stop reasons, token counts and Native timings.
 - Laya and H2O provide explicit loading, decision and release operations. Reranking provides loading, scoring, cancellation and release through its service wrapper.
+- The embedding service uses `embeddingAsync` to load models, encode text and release models, returning vectors and actual input token counts.
 - The bridge also exposes thread information, generation cancellation and diagnostic controls. ArkTS services coordinate execution ownership and model lifecycle.
 
-## Development checks
+## Testing and Debugging
 
 [Host regression CI](.github/workflows/host-regression.yml) runs on pushes to `main` and pull requests targeting `main`. It covers chat history, automatic titles, message copying, model imports, API state and model catalog tooling. It can also be started manually from the Actions page.
 
@@ -672,8 +679,10 @@ These tests run on a host computer with mocked system interfaces and require nei
 
 Content diagnostics can be enabled temporarily in Settings to inspect the latest text request, answer and generation parameters in `raw_output_debug.txt` through hdc. Recording is off by default and is cleared when disabled, on restart or when a conversation is deleted. Image, decision and reranking requests do not record their content.
 
+Replace `DEVICE_ID` in these commands with the target device ID shown by `hdc list targets`.
+
 ```sh
-hdc shell "cat /data/app/el2/100/base/com.torry.turbochat/haps/entry/files/raw_output_debug.txt"
+hdc -t DEVICE_ID shell -b com.torry.turbochat cat /data/storage/el2/base/haps/entry/files/raw_output_debug.txt
 ```
 
 ## License

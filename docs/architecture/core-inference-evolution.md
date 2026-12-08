@@ -50,9 +50,9 @@ ArkTS 根据这些结果更新消息状态，并计算 TTFT、TPOT 和 tokens/s�
 
 `OpenAiApiServer` 使用 HarmonyOS 的 `TCPSocketServer` 在设备上监听端口，将 OpenAI 兼容请求转换为现有的文本生成调用。服务支持查询当前模型，并通过 Chat Completions API 或 Responses API 返回普通 JSON 和 SSE 流式结果。
 
-API 请求与 App 内对话共用对话模型实例。对话、自动命名、决策和重排由 `ModelExecutionService` 协调，同一时间执行一项模型任务。当前 API 支持文字、单张图片、图片 URL、决策、重排和运行状态查询。客户端携带原图与历史消息可连续追问；工具调用仍会返回不支持错误。模型输出包含 `<think>` 时，Chat Completions API 通过 `reasoning_content` 返回思考过程，Responses API 使用独立 reasoning 输出项，最终回答仍保留在常规文本字段中。
+API 请求与 App 内对话共用对话模型实例。对话、自动命名、决策、向量和重排由 `ModelExecutionService` 协调，同一时间执行一项模型任务。当前 API 支持文字、多张图片、图片 URL、决策、向量、重排和运行状态查询。客户端携带原图与历史消息可连续追问；工具调用仍会返回不支持错误。模型输出包含 `<think>` 时，Chat Completions API 通过 `reasoning_content` 返回思考过程，Responses API 使用独立 reasoning 输出项，最终回答仍保留在常规文本字段中。
 
-服务仅在用户手动开启后监听局域网地址，并可使用 Bearer API Key 鉴权。关闭服务或断开正在生成的客户端连接时，停止请求会继续传递到 native 推理层。
+服务仅在用户手动开启后启动，可按设置监听设备回环或局域网地址，并可使用 Bearer API Key 鉴权。客户端也可通过 HDC 端口转发访问。关闭服务或断开正在生成的客户端连接时，停止请求会继续传递到 native 推理层。
 
 ## 当前调用关系
 
@@ -60,11 +60,13 @@ API 请求与 App 内对话共用对话模型实例。对话、自动命名、�
 ChatViewModel / OpenAiApiServer
     |-- GenerationWorkflow / NativeInferenceService
     |-- DecisionService
+    |-- EmbeddingService
     `-- RerankerService
                 |
        N-API Bridge (libentry.so)
     |-- MnnLlmRunner       text / image
     |-- Laya / H2O         decisions
+    |-- MNN Embedding      text vectors
     `-- MNN Reranker       scoring
                 |
        MNN Runtime / CPU Backend
@@ -77,7 +79,7 @@ ChatViewModel / OpenAiApiServer
 - `ModelLifecycleService` 处理模型加载、切换、删除及相关状态检查；
 - `NativeInferenceService` 封装 ArkTS 对 N-API 的调用；
 - `OpenAiApiServer` 处理 HTTP、Bearer 鉴权、图片输入和 OpenAI 协议转换；
-- `DecisionService` 路由 Laya 与 H2O 决策，`RerankerService` 管理重排模型；
+- `DecisionService` 路由 Laya 与 H2O 决策，`EmbeddingService` 管理文本向量模型，`RerankerService` 管理重排模型；
 - `ModelExecutionService` 协调共享执行许可，模型是否驻留内存由各自生命周期管理；
 - N-API 负责参数转换、异步任务和流式回调；
 - `MnnLlmRunner` 直接调用 MNN，返回生成文本、停止原因和 token 统计。
@@ -105,4 +107,4 @@ ChatViewModel / OpenAiApiServer
 
 The upstream project established the initial ArkTS → N-API → C++ → MNN pipeline for Gemma 4 text generation on HarmonyOS. This repository retains that foundation and extends it with compatible multi-model loading, native image input, generation control, performance metrics, model lifecycle management, and an OpenAI-compatible LAN API.
 
-Model-specific settings are read primarily from each MNN directory. Text, raw-prompt, image, and LAN API requests share the same native boundary, while generation results include cancellation state, stop reason, and token counts. The API server exposes model listing, text and image conversations, decision, reranking and runtime status endpoints. A shared execution permit coordinates model tasks. The internal runner was renamed from `GemmaRunner` to `MnnLlmRunner` to reflect its current responsibility. The Native interface now includes input preparation, decision-model loading and reranking. Its maintained signatures are in the bridge type declarations. Since v2.0.0, the bundle name is `com.torry.turbochat`, with a separate data directory from the previous application.
+Model-specific settings are read primarily from each MNN directory. Text, raw-prompt, image, and LAN API requests share the same native boundary, while generation results include cancellation state, stop reason, and token counts. The API server exposes model listing, text and image conversations, decision, embedding, reranking and runtime status endpoints. A shared execution permit coordinates model tasks. The internal runner was renamed from `GemmaRunner` to `MnnLlmRunner` to reflect its current responsibility. The Native interface now includes input preparation, decision-model loading, text embedding and reranking. Its maintained signatures are in the bridge type declarations. Since v2.0.0, the bundle name is `com.torry.turbochat`, with a separate data directory from the previous application.

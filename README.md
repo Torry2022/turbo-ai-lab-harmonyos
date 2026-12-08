@@ -1,9 +1,9 @@
 # Turbo AI Lab
 
 > [!IMPORTANT]
-> **Turbo AI Chat 正式更名为 Turbo AI Lab！**
+> **本项目正式更名为 Turbo AI Lab！**
 >
-> 全新的 Buddy 图标和启动画面，也随 v2.6.0 一同上线。
+> v2.6.0 同时带来全新的 Buddy 图标和启动画面。
 
 [English](README_EN.md) | 中文
 
@@ -11,9 +11,9 @@
 ![HarmonyOS](https://img.shields.io/badge/HarmonyOS-NEXT-orange)
 ![Runtime](https://img.shields.io/badge/runtime-MNN%20CPU-green)
 
-![Turbo AI Lab hero](docs/images/hero.png)
+![Turbo AI Lab 深浅色界面海报](docs/images/hero.png)
 
-**Turbo AI Lab 是一个 HarmonyOS NEXT 原生端侧大模型聊天应用**，支持在鸿蒙手机、平板和 PC 上直接运行本地文本与多模态模型。项目基于 ArkTS、C++ N-API 和 MNN Runtime 构建，提供 Qwen3-4B-Instruct、MiniCPM5-1B 和 Gemma-4-E2B-it 的预设配置，并可通过模型广场或本地导入扩展兼容的 MNN 模型；同时提供流式对话、模型切换、图片理解、运行监控和局域网 OpenAI 兼容 API。
+**Turbo AI Lab 是面向 HarmonyOS NEXT 的本地 AI 应用**，可在鸿蒙手机、平板和 PC 上运行和管理兼容的 MNN 模型，支持对话、决策、文本向量和重排任务。你既可以在应用中进行文字对话与图片问答，也可以通过 API 和 Turbo CLI 使用设备上的模型，将本地推理接入自己的应用与工作流。模型推理在设备端完成，安装模型后可离线使用。
 
 > 当前版本基于 MNN 开发快照 [`f0b6105c`](https://github.com/alibaba/MNN/commit/f0b6105c5c7f901b1531dd4c23afa8a00b454db3) 构建。自行编译运行库时，请使用下文提供的构建脚本。
 
@@ -29,12 +29,13 @@
 - [截图](#截图)
 - [OpenAI 兼容 API 服务](#openai-兼容-api-服务)
 - [从 HAP 直接安装](#从-hap-直接安装)
-- [模型管理](#模型管理)
+- [模型管理](#模型管理-1)
+- [PC 侧下载模型脚本](#pc-侧下载模型脚本)
 - [模型格式说明](#模型格式说明)
 - [推理后端与性能](#推理后端与性能)
 - [架构](#架构)
 - [原生接口](#原生接口)
-- [开发检查](#开发检查)
+- [测试与调试](#测试与调试)
 - [许可证](#许可证)
 - [项目来源与演进](#项目来源与演进)
 - [致谢](#致谢)
@@ -228,7 +229,7 @@ Turbo AI Lab 采用原生推理链路（ArkTS → N-API → MNN → CPU），在
 | 设备 | ARM64 鸿蒙手机、平板或 PC（`phone` / `tablet` / `2in1`）。模拟器不作为本项目的本地 MNN 推理目标 |
 | 运存 | 建议 8 GB 及以上运行 Qwen3-4B-Instruct / Gemma-4-E2B-it；较低内存设备可优先选择 MiniCPM5-1B 等轻量模型 |
 | 存储 | HAP 体积较小，模型权重占用为主要部分；单个 MNN 模型目录通常需要数 GB 存储空间 |
-| 网络 | App 内模型广场从 ModelScope 下载模型，首次安装模型需要可访问 ModelScope 的网络环境 |
+| 网络 | 在线下载需能访问所选模型源（魔搭、Hugging Face 或魔乐，取决于模型）；也可离线导入，已安装模型可离线运行 |
 
 ## 快速开始
 
@@ -338,8 +339,7 @@ Turbo AI Lab 是面向 HarmonyOS NEXT 的本地 AI 应用，能够在手机、�
 
 ## 截图
 
-
-Pura 70 Pro+ 浅色模式真机截图，使用 v2.6.0 通用版。
+Pura 70 Pro+ 浅色模式真机截图，使用 v2.6.0。
 
 <table width="100%">
   <tr>
@@ -349,34 +349,34 @@ Pura 70 Pro+ 浅色模式真机截图，使用 v2.6.0 通用版。
     <th width="25%">监控</th>
   </tr>
   <tr>
-    <td width="25%"><img src="docs/images/chat.jpg" alt="聊天" width="100%"></td>
-    <td width="25%"><img src="docs/images/models.jpg" alt="模型" width="100%"></td>
-    <td width="25%"><img src="docs/images/service.jpg" alt="API 服务" width="100%"></td>
-    <td width="25%"><img src="docs/images/monitor.jpg" alt="监控" width="100%"></td>
+    <td width="25%"><img src="docs/images/chat.png" alt="聊天" width="100%"></td>
+    <td width="25%"><img src="docs/images/models.png" alt="模型" width="100%"></td>
+    <td width="25%"><img src="docs/images/service.png" alt="API 服务" width="100%"></td>
+    <td width="25%"><img src="docs/images/monitor.png" alt="监控" width="100%"></td>
   </tr>
 </table>
 
-MateBook Pro S 最大化窗口全屏截图，使用 v2.6.0 通用版。
+MateBook Pro S 最大化窗口全屏截图，使用 v2.6.0。
 
-![PC 对话与历史栏](docs/images/pc-chat.jpg)
+![PC 对话与历史栏](docs/images/pc-chat.png)
 
 <details>
 <summary>PC 模型配置与手机模型广场</summary>
 
-![PC 模型配置](docs/images/pc-models.jpg)
+![PC 模型配置](docs/images/pc-models.png)
 
-<img src="docs/images/model-gallery.jpg" alt="手机模型广场" width="360">
+<img src="docs/images/model-gallery.png" alt="手机模型广场" width="360">
 
 </details>
 
 <details>
 <summary>平板横屏对话与模型配置</summary>
 
-MatePad Edge 浅色模式真机截图，使用 v2.6.0 通用版。
+MatePad Edge 浅色模式真机截图，使用 v2.6.0。
 
-![平板对话](docs/images/tablet-chat.jpg)
+![平板对话](docs/images/tablet-chat.png)
 
-![平板模型配置](docs/images/tablet-models.jpg)
+![平板模型配置](docs/images/tablet-models.png)
 
 </details>
 
@@ -414,7 +414,7 @@ PC/二合一设备在 API 服务开启或模型执行任务时，按需申请系
 
 兼容的视觉模型支持一轮发送多张图片，按选取顺序保存。重新打开对话后，可以继续追问指定图片。应用按模型模板计算实际输入 Token，为回答预留空间，并在模型和端侧预算内保留最近的完整问答。图片累积到单次请求容量时，较早的图片问答会从本次上下文省略，仍可在对话记录中查看。
 
-聊天 API 支持文本、图片输入和当前已加载的聊天模型，同一时间处理一个生成请求。对于带 `<think>` 的模型，`/v1/chat/completions` 会将思考过程放入 `reasoning_content`，`/v1/responses` 会返回独立的 reasoning 输出项，最终回答仍保留在常规文本字段中。非流式聊天响应的 `usage` 使用运行时的实际输入与输出 Token 计数，流式请求可通过 `stream_options.include_usage: true` 获取结束时的统计分片。计数不可用或输出只能估算时，非流式聊天响应不返回 `usage`，流式统计分片的 `usage` 为 null；Responses 在计数不完整时返回 `usage: null`，目前包含思考内容的 Responses 也采用这一处理。服务随 App 运行，App 退出后停止；设备与客户端需要处于可互相访问的同一局域网。
+聊天 API 支持文本、图片输入和当前已加载的聊天模型，同一时间处理一个生成请求。对于带 `<think>` 的模型，`/v1/chat/completions` 会将思考过程放入 `reasoning_content`，`/v1/responses` 会返回独立的 reasoning 输出项，最终回答仍保留在常规文本字段中。非流式聊天响应的 `usage` 使用运行时的实际输入与输出 Token 计数，流式请求可通过 `stream_options.include_usage: true` 获取结束时的统计分片。计数不可用或输出只能估算时，非流式聊天响应不返回 `usage`，流式统计分片的 `usage` 为 null；Responses 在计数不完整时返回 `usage: null`，目前包含思考内容的 Responses 也采用这一处理。服务随 App 运行，App 退出后停止。客户端可在同一设备上通过回环地址访问，也可通过局域网地址或 HDC 端口转发访问。
 
 加载支持图片的模型后，`/v1/chat/completions` 可在用户消息的 `content` 数组中传入 `text` 和 `image_url`，`/v1/responses` 对应使用 `input_text` 和 `input_image`。图片可使用 PNG、JPEG、WebP 的 Base64 Data URL，或可直接访问的公网 HTTP/HTTPS 地址。兼容的视觉模型支持在一条用户消息里传入多个图片项，按出现顺序处理。多轮请求需要由客户端按原顺序携带图片与历史消息。远程图片上限 10 MiB，下载时限 30 秒，最多跳转 3 次，原始图片不超过 4000 万像素。每次请求中，缩放后的图片合计最多 512 万像素。API 请求体上限为 1 MiB，较大图片可使用 URL。图片与文字共同计入输入 Token 数。模型配置声明上下文容量时，超限的图片 API 请求会返回错误，由客户端调整输入或减少预留输出。
 
@@ -507,7 +507,7 @@ hdc -t $device fport rm tcp:18080 tcp:8080
 
 ### 决策 API
 
-在模型页的“决策模型”分类选择并加载模型，再通过 `/v1/decisions` 调用。同一时间加载一款决策模型，切换前先释放当前模型。聊天、决策和重排模型分别管理，API 服务保持开启。
+在模型页的“决策模型”分类选择并加载模型，再通过 `/v1/decisions` 调用。同一时间加载一款决策模型，切换前先释放当前模型。对话、决策、向量和重排模型分别管理，API 服务保持开启。
 
 Laya 和 H2O-Lightning 均可从模型广场的“决策模型”分类下载，安装后在模型页选择并加载。H2O-Lightning 提供 INT4 和 INT8，点击“选择版本”可查看下载大小和安装状态。
 
@@ -531,27 +531,29 @@ hdc install -r turbo-ai-lab-harmonyos-vX.Y.Z-signed.hap
 
 ## 模型管理
 
-从模型广场下载安装重排模型后，可在“模型 → 重排模型”独立加载，并通过 [`/v1/rerank`](docs/rerank-api.md) 为候选文本评分；该接口与聊天服务共用地址和鉴权。
+在模型页选择对话、决策、向量或重排，再从对应分类安装、导入和加载兼容模型。四类模型分别管理，共用同一 API 服务。
 
-推荐优先使用 App 内模型广场安装模型。已有模型包时，可在对应分类导入文件夹或 ZIP，也可通过 HDC 推送完整目录。
-
-- **模型广场**：按对话、决策、向量或重排分类浏览并下载模型，默认打开模型页当前分类。宽窗口采用双列卡片，手机及窄窗口使用单列。对话与向量模型接入 MNN 官方广场，向量分类另保留 bge-small-zh-v1.5 补充源；重排模型从魔搭 MNN 组织获取 Qwen3-Reranker，决策模型提供 Laya 和 H2O-Lightning。对话目录会过滤向量、内容安全、预训练文本补全等其他用途的条目；已确认配置异常的包版本会在下载权重前给出原因。下载前读取并校验模型配置，固定文件版本。魔搭为默认来源，部分官方模型也可在下载弹窗选择 Hugging Face 或魔乐。换源后从所选仓库重新下载。官方目录取安装包、缓存和在线目录中最新的有效版本，首次离线打开也可浏览随包目录。目录中的能力标签用于筛选，不代表所有模型均已通过本 App 的实机验证。卡片简介由独立的在线描述文件维护，随广场刷新并缓存；未收录的模型使用默认描述。
+- **模型广场**：按分类浏览和下载模型。默认使用魔搭；部分模型可选择 Hugging Face 或魔乐，换源后从所选仓库重新下载。随包目录可离线浏览，在线刷新会更新目录和简介。能力标签用于筛选，不代表所有模型均已通过实机验证。
 - **选择文件夹导入**：通过系统选择器选择一个完整 MNN 模型目录。App 会检查可用存储空间，将文件复制到沙箱并校验，不修改原目录；若无法打开选择器，可重试或改用压缩包导入。
-- **导入 zip**：选择结构完整的 MNN 模型目录压缩包。导入前检查暂存空间，解压仍需额外空间；失败提示区分复制、解压、校验与保存阶段。ZIP 导入没有固定的 2 GB 大小限制，实际可导入大小取决于系统支持和可用存储空间。
+- **导入 ZIP**：选择结构完整的 MNN 模型目录压缩包。导入前检查暂存空间，解压仍需额外空间；失败提示区分复制、解压、校验与保存阶段。ZIP 导入没有固定的 2 GB 大小限制，实际可导入大小取决于系统支持和可用存储空间。
 - **手动推送模型目录**：适合大模型、离线导入或 ZIP 导入失败时使用。推送后在模型页的「模型管理」中扫描注册。
+
+下载前会按模型类型检查配置和所需文件，并固定所选仓库的文件版本；已确认配置异常的包会提示具体原因。对话与向量目录来自 MNN 官方目录，并保留补充模型；决策和重排的支持范围见下表。
 
 在模型页选择对应分类，打开「模型管理」即可从文件夹或 ZIP 导入，也可扫描已推送的目录。电脑端可用 `turbo model import LOCAL_DIRECTORY --type TYPE` 完成传输和注册。各分类支持以下本地模型包。
 
-| 分类 | 可导入的模型包 |
+| 模型类型 | 可导入的模型包 |
 | --- | --- |
-| 对话 | 完整的 MNN 对话模型包，含对话配置、分词器及权重。多模态模型还需配套视觉文件。 |
-| 决策 | 与广场同规格的 Laya FP16 包，或符合 H2O-Lightning v1.4.2 决策格式的完整 MNN 包。 |
-| 向量 | 可识别的 MNN 文本编码器包，如广场中的 BGE 和 GTE。单独的编码器图加外部分词器无法直接导入。 |
-| 重排 | 仅支持已适配的 MNN 官方 Qwen3-Reranker 0.6B、4B、8B 模型包。导入时核对模型图指纹和权重大小。 |
+| 对话 `chat` | 完整的 MNN 对话模型包，含对话配置、分词器及权重。多模态模型还需配套视觉文件。 |
+| 决策 `decision` | 与广场同规格的 Laya FP16 包，或符合 H2O-Lightning v1.4.2 决策格式的完整 MNN 包。 |
+| 向量 `embedding` | 可识别的 MNN 文本编码器包，如广场中的 BGE 和 GTE。单独的编码器图加外部分词器无法直接导入。 |
+| 重排 `rerank` | 仅支持已适配的 MNN 官方 Qwen3-Reranker 0.6B、4B、8B 模型包。导入时核对模型图指纹和权重大小；加载后可调用 [`/v1/rerank`](docs/rerank-api.md)。 |
 
 各分类的推送目录和命令见[设备操作指南](docs/agent-device-guide.md#准备与导入模型)。
 
 ### 手动推送对话模型目录
+
+命令中的 `DEVICE_ID` 替换为 `hdc list targets` 列出的目标设备 ID。
 
 推送的模型目录必须是 **MNN 格式**，即通过 MNN `llmexport.py` 从 HuggingFace 权重导出的目录，包含 `config.json`、`llm_config.json`、tokenizer 文件、`llm.mnn`、`llm.mnn.weight` 等。原始 HuggingFace safetensors、GGUF、MLX 权重不能直接使用。
 
@@ -561,14 +563,16 @@ hdc install -r turbo-ai-lab-harmonyos-vX.Y.Z-signed.hap
 
 ```sh
 cd models
-hdc file send -b com.torry.turbochat gemma-4-E2B-it-MNN /data/storage/el2/base/haps/entry/files/
-hdc file send -b com.torry.turbochat MiniCPM5-1B-MNN /data/storage/el2/base/haps/entry/files/
-hdc file send -b com.torry.turbochat Qwen3-4B-Instruct-2507-MNN /data/storage/el2/base/haps/entry/files/
+hdc -t DEVICE_ID file send -b com.torry.turbochat gemma-4-E2B-it-MNN /data/storage/el2/base/haps/entry/files/
+hdc -t DEVICE_ID file send -b com.torry.turbochat MiniCPM5-1B-MNN /data/storage/el2/base/haps/entry/files/
+hdc -t DEVICE_ID file send -b com.torry.turbochat Qwen3-4B-Instruct-2507-MNN /data/storage/el2/base/haps/entry/files/
 ```
 
 > `-b` 指定 bundle 名称，是写入 App 沙箱的必需参数。
 
 #### 导入模型目录手动推送
+
+首次手动推送前，先在“模型 → 对话 → 模型管理”中点一次“扫描已推送目录”，创建 `model-imports/`。完整传输后再扫描注册。
 
 如果 App 内导入大 zip 包失败，可以绕过 zip 解压，直接用 `hdc` 推送 MNN 模型目录，并在 App 内扫描注册。
 
@@ -580,13 +584,13 @@ hdc file send -b com.torry.turbochat Qwen3-4B-Instruct-2507-MNN /data/storage/el
 
    ```sh
    cd models
-   hdc file send -b com.torry.turbochat Qwen3-4B-Instruct-2507-MNN /data/storage/el2/base/haps/entry/files/model-imports/
+   hdc -t DEVICE_ID file send -b com.torry.turbochat Qwen3-4B-Instruct-2507-MNN /data/storage/el2/base/haps/entry/files/model-imports/
    ```
 
 4. 查看真机沙箱中的目录结构，确认关键文件完整：
 
    ```sh
-   hdc shell -b com.torry.turbochat ls -la data/storage/el2/base/haps/entry/files/model-imports/Qwen3-4B-Instruct-2507-MNN
+   hdc -t DEVICE_ID shell -b com.torry.turbochat ls -la /data/storage/el2/base/haps/entry/files/model-imports/Qwen3-4B-Instruct-2507-MNN
    ```
 
    目录中应能看到 `config.json`、`llm_config.json`、`llm.mnn`、`llm.mnn.weight` 和 tokenizer 文件。
@@ -628,7 +632,7 @@ App 使用 **MNN 模型目录**格式。内置模型当前从 ModelScope 下载�
 
 ## 推理后端与性能
 
-在模型页的“当前已加载”卡片中，点击“试跑模型”，可以用固定提示词测试当前对话模型。在“模型列表”右上方打开“试跑记录”，记录默认按完成时间倒序排列，可以按模型筛选。单条记录可点开查看，使用“对照”可选择两条记录，切换筛选时会保留已选记录。详情包括实际线程、输入和输出 Token 数、首字时延（客户端 TTFT）、预填充耗时、生成速度及采样常驻内存峰值。
+在模型页的“当前已加载”卡片中，点击“试跑模型”，可以用固定提示词测试当前对话模型。在“模型列表”右上方打开“试跑记录”，记录默认按完成时间倒序排列，可以按模型筛选。单条记录可点开查看，使用“对照”可选择两条记录，切换筛选时会保留已选记录。详情包括实际线程、输入和输出 Token 数、首字时延（TTFT）、预填充耗时、生成速度及采样常驻内存峰值。
 
 模型加载失败时，可以在弹窗中重试或复制诊断信息。如果应用在加载过程中退出，重新打开后可在模型页选中对应模型，查看上次加载中断的详情。
 
@@ -636,7 +640,7 @@ App 使用 **MNN 模型目录**格式。内置模型当前从 ModelScope 下载�
 
 如需自行编译 MNN，请使用上述固定提交及仓库中的构建脚本：[PowerShell](scripts/build_mnn_ohos.ps1) 或 [Shell](scripts/build_mnn_ohos.sh)。源码目录可分别通过 `-MnnRoot` 参数或 `MNN_ROOT` 环境变量指定，构建版本及补丁信息记录在 `BUILD_INFO.json` 中。
 
-端侧 LLM 解码包含 token-by-token 的串行阶段，实际吞吐还会受到内存带宽、缓存争用和系统温控影响。客户端 TTFT 使用单调时钟，计至应用收到首个实际模型输出，思考内容计入。聊天从开始处理请求时起算，包含上下文和图片准备。模型试跑从每轮调用生成接口时起算。 TPOT 和 tokens/s 根据首个输出回调到生成结束的时间及原生层输出 Token 数计算。输出计数需要通过文本重新分词估算时，Token 数及对应速率会标注“约”。评估推理性能时，建议同时结合应用 CPU、应用内存和设备温度观察整体运行状态。
+端侧 LLM 解码包含 token-by-token 的串行阶段，实际吞吐还会受到内存带宽、缓存争用和系统温控影响。首字时延（TTFT）使用单调时钟，计至应用收到首个实际模型输出，思考内容计入。聊天从开始处理请求时起算，包含上下文和图片准备。模型试跑从每轮调用生成接口时起算。 TPOT 和 tokens/s 根据首个输出回调到生成结束的时间及原生层输出 Token 数计算。输出计数需要通过文本重新分词估算时，Token 数及对应速率会标注“约”。评估推理性能时，建议同时结合应用 CPU、应用内存和设备温度观察整体运行状态。
 
 ## 架构
 
@@ -644,17 +648,19 @@ App 使用 **MNN 模型目录**格式。内置模型当前从 ModelScope 下载�
 ChatViewModel / OpenAiApiServer
     |-- GenerationWorkflow / NativeInferenceService
     |-- DecisionService
+    |-- EmbeddingService
     `-- RerankerService
                 |
        N-API Bridge (libentry.so)
     |-- MnnLlmRunner       text / image
     |-- Laya / H2O         decisions
+    |-- MNN Embedding      text vectors
     `-- MNN Reranker       scoring
                 |
        MNN Runtime / CPU Backend
 ```
 
-对话、决策和重排共用 MNN CPU 运行库，由共享执行许可协调模型任务，各类模型可独立保留在内存中。安装、导入、目录预检与加载记录由 ArkTS 服务层管理，局域网 API 复用相同的推理路径。详细说明见[核心推理链演进](docs/architecture/core-inference-evolution.md)。
+对话、决策、向量和重排共用 MNN CPU 运行库，由共享执行许可协调模型任务，各类模型可独立保留在内存中。安装、导入、目录预检与加载记录由 ArkTS 服务层管理，局域网 API 复用相同的推理路径。详细说明见[核心推理链演进](docs/architecture/core-inference-evolution.md)。
 
 ## 原生接口
 
@@ -662,9 +668,10 @@ ArkTS 通过 `libentry.so` 访问 Native 推理层，完整函数签名与返回
 
 - 对话生成先准备实际输入，再执行文本、原始 Prompt 或图片推理，返回文本、停止原因、Token 计数和 Native 耗时。
 - Laya 与 H2O 分别提供加载、决策和释放操作；重排服务封装加载、评分、取消与释放。
+- 向量服务通过 `embeddingAsync` 加载模型、编码文本和释放模型，返回向量及实际输入 Token 数。
 - 接口同时提供线程信息、生成取消与诊断控制，由 ArkTS 服务层协调执行占用和模型生命周期。
 
-## 开发检查
+## 测试与调试
 
 [主机回归 CI](.github/workflows/host-regression.yml) 在推送到 `main` 或向 `main` 提交 PR 时运行，覆盖聊天历史、自动命名、消息复制、模型导入和 API 状态等逻辑，以及模型目录工具。也可在 Actions 页面手动运行。
 
@@ -674,8 +681,10 @@ ArkTS 通过 `libentry.so` 访问 Native 推理层，完整函数签名与返回
 
 需要排查文字生成问题时，可在设置中临时开启正文诊断，通过 hdc 查看最近一次请求、回答与生成参数。记录默认关闭，关闭、重启或删除对话时清除；图片、决策和重排请求不记录正文。
 
+命令中的 `DEVICE_ID` 替换为 `hdc list targets` 列出的目标设备 ID。
+
 ```sh
-hdc shell "cat /data/app/el2/100/base/com.torry.turbochat/haps/entry/files/raw_output_debug.txt"
+hdc -t DEVICE_ID shell -b com.torry.turbochat cat /data/storage/el2/base/haps/entry/files/raw_output_debug.txt
 ```
 
 ## 许可证
