@@ -1,14 +1,36 @@
+import { common } from '@kit.AbilityKit'
+import { window } from '@kit.ArkUI'
 import { BuddyIcon } from './BuddyIcon'
+import { PHONE_LAYOUT_FULL_SCREEN } from '../services/ThemeService'
 
 @Component
 export struct LaunchScreen {
   @State private canvasWidth: number = 0
   @State private canvasHeight: number = 0
+  @State private artworkY: number = 0
+  private mainWindow?: window.Window
   onReadyToExit: () => void = () => {}
   @State private artReady: boolean = false
   @State private artOpacity: number = 0.28
   private animationStarted: boolean = false
   private holdTimer: number = -1
+
+  aboutToAppear(): void {
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+    window.getLastWindow(context).then((mainWindow: window.Window) => {
+      this.mainWindow = mainWindow
+      this.updateCanvasSize()
+    }).catch(() => this.onReadyToExit())
+  }
+
+  private updateCanvasSize(): void {
+    if (this.mainWindow === undefined) return
+    const rect = this.mainWindow.getWindowProperties().windowRect
+    this.canvasWidth = this.getUIContext().px2vp(rect.width)
+    this.canvasHeight = this.getUIContext().px2vp(rect.height)
+    this.artworkY = PHONE_LAYOUT_FULL_SCREEN ? 0 : -this.getUIContext().px2vp(
+      this.mainWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM).topRect.height)
+  }
 
   private landscape(): boolean {
     return this.canvasHeight > 0 && this.canvasWidth > this.canvasHeight
@@ -42,11 +64,11 @@ export struct LaunchScreen {
     Stack() {
       if (this.canvasWidth > 0 && this.canvasHeight > 0) {
         Stack() {
-          Image(this.landscape() ? $r('app.media.buddy_launch_landscape') : $r('app.media.buddy_launch'))
-            .width('100%')
-            .height('100%')
+          Image(this.landscape() ? $r('app.media.buddy_launch_landscape_smooth') : $r('app.media.buddy_launch_smooth'))
+            .width(this.canvasWidth)
+            .height(this.canvasHeight)
+            .position({ x: 0, y: this.artworkY })
             .objectFit(ImageFit.Cover)
-            .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
             .opacity(this.artOpacity)
             .onComplete((event) => {
               if (event?.loadingStatus === 1) {
@@ -69,7 +91,6 @@ export struct LaunchScreen {
         }
         .width('100%')
         .height('100%')
-        .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
         .opacity(this.artReady ? 1 : 0)
       }
     }
@@ -77,11 +98,7 @@ export struct LaunchScreen {
     .height('100%')
     .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
     .backgroundColor('#08172D')
-    .clip(true)
     .blendMode(BlendMode.SRC_OVER, BlendApplyType.OFFSCREEN)
-    .onAreaChange((_oldArea: Area, newArea: Area) => {
-      this.canvasWidth = Number(newArea.width)
-      this.canvasHeight = Number(newArea.height)
-    })
+    .onAreaChange(() => this.updateCanvasSize())
   }
 }

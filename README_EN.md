@@ -54,6 +54,7 @@ The project can serve as a development and integration reference for local AI ap
 ### v2.6.0 — Introducing Turbo AI Lab
 
 - Renamed the app to Turbo AI Lab and updated its icon. An in-place upgrade with the same bundle ID and signing identity preserves conversations, models and settings.
+- Fixed uncovered edges in the launch background and reduced banding in dark gradients.
 - Choose a download source when a model package offers alternatives. The selector stays hidden for packages with only one source.
 - Fixed system-bar and gesture-area insets on unfolded phones and aligned the model-status columns on the Monitor page.
 - Model state now refreshes after CLI commands, and memory readings in the loaded-model card update instead of remaining as placeholders.
