@@ -6,8 +6,8 @@
     "buildTool": "hvigor",
     "directoryLevel": "module"
   },
-  "description": "Entry module for Turbo AI Chat on-device MNN inference.",
+  "description": "Entry module for Turbo AI Lab on-device inference.",
   "repository": {},
-  "license": "ISC",
+  "license": "Apache-2.0",
   "dependencies": {}
 }

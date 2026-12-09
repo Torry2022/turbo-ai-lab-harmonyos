@@ -2,7 +2,7 @@
   "modelVersion": "5.0.0",
   "name": "turbo-ai-lab-harmonyos",
   "version": "1.0.0",
-  "description": "HarmonyOS NEXT native on-device LLM chat with MNN Runtime.",
+  "description": "Run and manage compatible MNN models on HarmonyOS NEXT, with local inference APIs and the Turbo CLI.",
   "dependencies": {},
   "devDependencies": {
     "@ohos/hypium": "1.0.21",

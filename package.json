@@ -6,9 +6,9 @@
     "buildTool": "hvigor",
     "directoryLevel": "project"
   },
-  "description": "HarmonyOS NEXT native on-device LLM chat with MNN Runtime.",
+  "description": "Run and manage compatible MNN models on HarmonyOS NEXT, with local inference APIs and the Turbo CLI.",
   "repository": {},
-  "license": "ISC",
+  "license": "Apache-2.0",
   "dependencies": {
     "@ohos/hvigor": "6.24.2",
     "@ohos/hvigor-ohos-plugin": "6.24.2"
