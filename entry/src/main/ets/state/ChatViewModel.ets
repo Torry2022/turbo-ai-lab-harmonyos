@@ -2656,6 +2656,18 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
     return this.decisionReady ? '已安装' : '未安装'
   }
 
+  canLoadDecisionForTrial(): boolean {
+    return this.decisionReady && !this.busy && !this.modelLoading && !this.reranker.busy &&
+      !this.decisionImporting && this.loadedDecision()?.id !== this.decisionSelectedId
+  }
+
+  async loadDecisionForTrial(): Promise<void> {
+    if (!this.canLoadDecisionForTrial()) return
+    const model = this.selectedDecisionModel()
+    if (this.loadedDecision() !== undefined) await this.releaseDecisionModel()
+    if (this.decisionSelectedId === model.id) await this.loadDecisionModel(model)
+  }
+
   async loadDecisionModel(model: ModelProfile = this.selectedDecisionModel(), reloading: boolean = false): Promise<void> {
     if (this.busy || this.modelLoading || this.reranker.busy || this.decisionImporting || isDecisionLoaded()) return
     this.busy = true

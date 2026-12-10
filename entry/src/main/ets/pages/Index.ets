@@ -167,10 +167,7 @@ struct Index {
       this.apiUsageMode = ''
       return true
     }
-    if (this.showDecision) {
-      this.showDecision = false
-      return true
-    }
+    if (this.dismissDecisionDialog()) return true
     if (this.helpDialog.length > 0) {
       this.backHelpDialog()
       return true
@@ -276,7 +273,7 @@ struct Index {
   private modalFocusId(): string {
     if (this.shownContext !== undefined) return 'chat-context-dialog'
     if (this.apiUsageMode.length > 0) return 'api-usage-dialog'
-    if (this.showDecision) return 'decision-dialog'
+    if (this.showDecision) return this.viewModel.showModelLoadDialog ? 'load-dialog' : 'decision-dialog'
     if (this.helpDialog.length > 0) return 'desktop-help-dialog'
     if (this.viewModel.showDeleteModelDialog) return 'delete-dialog'
     if (this.viewModel.showModelMarketDialog) return 'market-dialog'
@@ -303,6 +300,13 @@ struct Index {
     this.shareKeyboardTop = -1
     this.getUIContext().setKeyboardAvoidMode(KeyboardAvoidMode.RESIZE)
     this.shareTurns = []
+    return true
+  }
+
+  private dismissDecisionDialog(): boolean {
+    if (!this.showDecision) return false
+    if (this.viewModel.showModelLoadDialog) return this.viewModel.dismissTopDialogIfIdle()
+    this.showDecision = false
     return true
   }
 
@@ -516,10 +520,7 @@ struct Index {
         this.apiUsageMode = ''
         return true
       }
-      if (this.showDecision) {
-        this.showDecision = false
-        return true
-      }
+      if (this.dismissDecisionDialog()) return true
       if (this.helpDialog.length > 0) {
         this.backHelpDialog()
         return true
@@ -957,6 +958,7 @@ struct Index {
           availableHeight: this.windowHeight
         })
         .id('load-dialog')
+        .zIndex(this.showDecision ? 1 : 0)
         .focusable(this.modalFocusId() === 'load-dialog')
         .onAppear(() => this.updateModalFocus(true))
       }
@@ -1035,6 +1037,12 @@ struct Index {
           supportsImage: this.viewModel.selectedDecisionModel().supportsImage,
           installed: this.viewModel.decisionReady,
           loaded: this.viewModel.loadedDecision()?.id === this.viewModel.decisionSelectedId,
+          canLoad: this.viewModel.canLoadDecisionForTrial(),
+          switchingModel: this.viewModel.loadedDecision() !== undefined,
+          onLoad: () => {
+            this.getUIContext().getFocusController().clearFocus()
+            this.viewModel.loadDecisionForTrial()
+          },
           onDecision: (state: string, type: string, instruction: string, options: string[], labels: string[], imageUri: string) =>
             this.viewModel.runDecision(state, type, instruction, options, labels, [], imageUri),
           onClose: () => {
@@ -1043,7 +1051,7 @@ struct Index {
           }
         })
         .id('decision-dialog')
-        .focusable(true)
+        .focusable(this.modalFocusId() === 'decision-dialog')
         .onAppear(() => this.updateModalFocus(true))
         .onDisAppear(() => this.updateModalFocus())
       }

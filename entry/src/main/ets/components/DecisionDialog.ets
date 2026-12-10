@@ -60,6 +60,8 @@ export struct DecisionDialog {
   @Prop modelName: string = 'Laya'
   @Prop installed: boolean = false
   @Prop loaded: boolean = false
+  @Prop canLoad: boolean = false
+  @Prop switchingModel: boolean = false
   @Prop supportsImage: boolean = false
   @State private imageUri: string = ''
   private imageService: ImagePayloadService = new ImagePayloadService()
@@ -79,8 +81,9 @@ export struct DecisionDialog {
   private inputScroller: Scroller = new Scroller()
   private focusedInput: string = ''
   onClose: () => void = () => {}
+  onLoad: () => void = () => {}
   onDecision: (state: string, type: string, instruction: string, options: string[], labels: string[], imageUri: string) => Promise<string> =
-    async () => { throw new Error('请先在模型页加载决策模型') }
+    async () => { throw new Error('请先加载决策模型') }
 
   private invalidateResult(): void {
     this.inputRevision++
@@ -165,7 +168,7 @@ export struct DecisionDialog {
   private async runDecision(): Promise<void> {
     if (this.running) return
     if (!this.loaded) {
-      this.validationText = '请先关闭此窗口，在模型页加载决策模型。'
+      this.validationText = '请先加载决策模型。'
       return
     }
     const prepared = this.prepare()
@@ -219,14 +222,29 @@ export struct DecisionDialog {
 
   @Builder
   private ModelStatus() {
-    Row({ space: 8 }) {
-      Text(this.modelName).fontSize(13).lineHeight(18)
-        .fontColor($r('app.color.text_secondary')).layoutWeight(1).maxLines(2)
-      Text(this.loaded ? '已加载' : this.installed ? '未加载' : '未安装')
-        .fontSize(11).fontColor(this.loaded ? $r('app.color.tag_green_text') : $r('app.color.text_muted'))
-        .padding({ left: 7, right: 7, top: 3, bottom: 3 }).borderRadius(4)
-        .backgroundColor(this.loaded ? $r('app.color.tag_green_background') : $r('app.color.input_background'))
-    }.width('100%').padding({ top: 2, bottom: 2 })
+    Row({ space: 12 }) {
+      Column({ space: 6 }) {
+        Text(this.modelName).fontSize(16).lineHeight(22).fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.text_title')).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+        Text(this.loaded ? '已加载' : this.installed ? '未加载' : '未安装')
+          .fontSize(11)
+          .fontColor(this.loaded ? $r('app.color.tag_green_text') : $r('app.color.text_muted'))
+          .padding({ left: 7, right: 7, top: 3, bottom: 3 }).borderRadius(4)
+          .backgroundColor(this.loaded ? $r('app.color.tag_green_background') : $r('app.color.dialog'))
+      }
+      .layoutWeight(1).alignItems(HorizontalAlign.Start)
+      if (this.installed && !this.loaded) {
+        Button(this.switchingModel ? '切换并加载' : '加载模型', { type: ButtonType.Normal })
+          .attributeModifier(new ActionButtonStyle(
+            $r('app.color.button_primary_background'), $r('app.color.button_primary_text')))
+          .height(34).fontSize(13).padding({ left: 14, right: 14 })
+          .flexShrink(0).enabled(this.canLoad).onClick(this.onLoad)
+      }
+    }
+    .width('100%').padding({ top: 10, bottom: 10, left: 12, right: 12 })
+    .alignItems(VerticalAlign.Center)
+    .backgroundColor($r('app.color.list_background'))
+    .borderRadius($r('app.float.card_radius'))
   }
 
   @Builder
@@ -264,13 +282,40 @@ export struct DecisionDialog {
     }, 0)
   }
 
+  private fillExample(): void {
+    this.stateText = '手机键盘弹出后底部标签也跟着上移。'
+    if (this.questionType === 'choice') {
+      this.questionText = '这段反馈主要描述哪一类问题？'
+      this.criteriaText = 'import：模型下载或导入\ninference：模型加载或回答生成\nui：页面布局或交互\nother：其他问题'
+    } else if (this.questionType === 'score') {
+      this.questionText = '这条反馈对正常使用的影响程度如何？'
+      this.criteriaText = '几乎不影响使用\n影响部分操作\n严重阻碍使用'
+    } else {
+      this.questionText = '这条反馈是否描述界面布局问题？'
+      this.criteriaText = '不是界面布局问题\n是界面布局问题'
+    }
+    this.invalidateResult()
+    this.showRawResult = false
+  }
+
   @Builder
   private InputPane() {
     Column({ space: 12 }) {
+      if (this.availableWidth >= 820) {
+        Row({ space: 8 }) {
+          Text('决策输入').fontSize(15).fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.text_title')).layoutWeight(1)
+          Button('填入示例', { type: ButtonType.Normal })
+            .attributeModifier(new CompactActionStyle())
+            .onClick(() => this.fillExample())
+        }
+        .width('100%').height(32)
+      }
       Scroll(this.inputScroller) {
         Column({ space: 10 }) {
           Row({ space: 8 }) {
-            Text('输入文本').fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+            Text('输入文本').fontSize(13).fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.text_title')).layoutWeight(1)
             if (this.supportsImage) {
               Button(this.imageUri.length > 0 ? '更换图片' : '添加图片')
                 .attributeModifier(new CompactActionStyle()).enabled(!this.running)
@@ -300,7 +345,7 @@ export struct DecisionDialog {
             }.width('100%')
           }
           Text('任务类型')
-            .fontSize(12)
+            .fontSize(13).fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.text_title'))
             .width('100%')
           Row({ space: 2 }) {
@@ -310,7 +355,7 @@ export struct DecisionDialog {
           }
           .width('100%').height(36).padding(2).borderRadius(10).clip(true).backgroundColor($r('app.color.input_background'))
           Text('任务说明')
-            .fontSize(12)
+            .fontSize(13).fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.text_title'))
             .width('100%')
           TextInput({ placeholder: '例如：这条反馈主要描述什么问题？', text: this.questionText })
@@ -321,7 +366,7 @@ export struct DecisionDialog {
             .onChange((value: string) => { this.questionText = value; this.invalidateResult() })
           Text(this.questionType === 'choice' ? '候选项（每行“标签：含义”）' :
             this.questionType === 'score' ? '评分等级（由低到高，每行一个）' : '判断标准（可选：第一行“否”，第二行“是”）')
-            .fontSize(12)
+            .fontSize(13).fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.text_title'))
             .width('100%')
           TextArea({ placeholder: this.questionType === 'choice' ? '界面：页面布局或交互\n运行：模型加载或生成' :
@@ -344,43 +389,25 @@ export struct DecisionDialog {
       .align(Alignment.TopStart)
       .layoutWeight(1)
       if (this.validationText.length > 0) {
-      Text(this.validationText)
-        .fontSize(12)
-        .fontColor($r('app.color.status_warning'))
-        .lineHeight(18).maxLines(2)
-        .width('100%')
+        Text(this.validationText)
+          .fontSize(12).fontColor($r('app.color.status_warning'))
+          .lineHeight(18).maxLines(2).width('100%')
       }
       Row({ space: 8 }) {
         Button('查看 JSON')
           .attributeModifier(new CompactActionStyle())
           .enabled(!this.running)
           .onClick(() => this.preview())
-        Button('填入示例')
-          .attributeModifier(new CompactActionStyle())
-          .onClick(() => {
-            this.stateText = '手机键盘弹出后底部标签也跟着上移。'
-            if (this.questionType === 'choice') {
-              this.questionText = '这段反馈主要描述哪一类问题？'
-              this.criteriaText = 'import：模型下载或导入\ninference：模型加载或回答生成\nui：页面布局或交互\nother：其他问题'
-            } else if (this.questionType === 'score') {
-              this.questionText = '这条反馈对正常使用的影响程度如何？'
-              this.criteriaText = '几乎不影响使用\n影响部分操作\n严重阻碍使用'
-            } else {
-              this.questionText = '这条反馈是否描述界面布局问题？'
-              this.criteriaText = '不是界面布局问题\n是界面布局问题'
-            }
-            this.invalidateResult()
-            this.showRawResult = false
-          })
+        if (this.availableWidth < 820) {
+          Button('填入示例', { type: ButtonType.Normal })
+            .attributeModifier(new CompactActionStyle())
+            .onClick(() => this.fillExample())
+        }
+        Blank().layoutWeight(1)
         Button(this.running ? '决策中…' : '运行决策', { type: ButtonType.Normal })
           .attributeModifier(new ActionButtonStyle($r('app.color.button_primary_background'), $r('app.color.button_primary_text')))
           .enabled(this.loaded && !this.running)
-          .layoutWeight(1)
-          .height(40)
-          .fontSize(14)
-          .fontColor($r('app.color.button_primary_text'))
-          .backgroundColor($r('app.color.button_primary_background'))
-          .borderRadius($r('app.float.button_radius'))
+          .height(40).constraintSize({ minWidth: 112 })
           .onClick(() => { this.runDecision() })
       }
       .width('100%')
@@ -410,26 +437,24 @@ export struct DecisionDialog {
       }
       .width('100%')
       .height(32)
-      Scroll() {
-        Column() {
-          Text(this.running ? '正在执行决策，请稍候…' :
-            this.resultText.length > 0 ? (this.showRawResult ? this.jsonResultText : this.resultText) :
-            this.previewText.length > 0 ? this.previewText : '运行决策后，结果将在这里显示。')
-            .fontSize(this.showRawResult || this.previewText.length > 0 && this.resultText.length === 0 ? 12 : 14)
-            .fontColor(this.running || this.resultText.length === 0 && this.previewText.length === 0 ?
-              $r('app.color.text_secondary') : $r('app.color.text_body'))
-            .lineHeight(this.showRawResult || this.previewText.length > 0 && this.resultText.length === 0 ? 18 : 22)
-            .width('100%')
-            .copyOption(CopyOptions.LocalDevice)
+      Stack({ alignContent: Alignment.Center }) {
+        if (this.running || this.resultText.length === 0 && this.previewText.length === 0) {
+          Text(this.running ? '正在运行决策…' : '运行后在这里查看结果')
+            .fontSize(13).fontColor($r('app.color.text_secondary'))
+            .padding(16).width('100%').textAlign(TextAlign.Center)
+        } else {
+          Scroll() {
+            Text(this.resultText.length > 0 ? (this.showRawResult ? this.jsonResultText : this.resultText) : this.previewText)
+              .fontSize(this.showRawResult || this.resultText.length === 0 ? 12 : 14)
+              .fontColor($r('app.color.text_body'))
+              .lineHeight(this.showRawResult || this.resultText.length === 0 ? 18 : 22)
+              .width('100%').padding(14).copyOption(CopyOptions.LocalDevice)
+          }
+          .scrollBar(BarState.Auto).align(Alignment.TopStart).width('100%').height('100%')
         }
-        .width('100%')
       }
-      .scrollBar(BarState.Auto)
-      .align(Alignment.TopStart)
-      .layoutWeight(1)
-      .padding(14)
-      .width('100%')
-      .backgroundColor($r('app.color.inset'))
+      .layoutWeight(1).width('100%')
+      .backgroundColor($r('app.color.list_background'))
       .borderRadius($r('app.float.card_radius'))
     }
     .height('100%')
@@ -444,13 +469,10 @@ export struct DecisionDialog {
         .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
         .onClick(() => this.onClose())
 
-      Column({ space: 10 }) {
+      Column({ space: this.availableWidth >= 820 ? 9 : 16 }) {
         Row() {
-          Text('决策试用')
-            .fontSize(20)
-            .fontWeight(FontWeight.Bold)
-            .fontColor($r('app.color.text_title'))
-            .layoutWeight(1)
+          Text('决策试用').fontSize(20).fontWeight(FontWeight.Bold)
+            .fontColor($r('app.color.text_title')).layoutWeight(1)
           Button({ type: ButtonType.Normal }) {
             Image(this.isClosePressed ? $r('app.media.model_market_close_icon_pressed') :
               $r('app.media.model_market_close_icon'))
@@ -466,16 +488,14 @@ export struct DecisionDialog {
           })
           .onClick(() => this.onClose())
         }
+        .alignItems(VerticalAlign.Center).width('100%')
         this.ModelStatus()
-        if (!this.loaded) {
-          Text('请先在模型页加载所选模型。').fontSize(12).fontColor($r('app.color.text_muted')).width('100%')
-        }
         if (this.availableWidth >= 820) {
-          Row({ space: 16 }) {
+          Row({ space: 20 }) {
             Column() {
               this.InputPane()
             }
-            .layoutWeight(1)
+            .layoutWeight(1.15)
             .height('100%')
             Column() {
               this.ResultPane(false)
@@ -497,9 +517,9 @@ export struct DecisionDialog {
           .layoutWeight(1)
         }
       }
-      .padding(12)
+      .padding(this.availableWidth >= 820 ? 20 : 16)
       .width(Math.max(1, Math.min(840, this.availableWidth - 32)))
-      .height(largeDialogHeight(this.availableWidth, this.availableHeight))
+      .height(Math.min(640, largeDialogHeight(this.availableWidth, this.availableHeight)))
       .backgroundColor($r('app.color.dialog'))
       .border({ width: 1, color: $r('app.color.border') })
       .borderRadius($r('app.float.dialog_radius'))

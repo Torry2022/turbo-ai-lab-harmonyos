@@ -8,7 +8,7 @@ const source = fs.readFileSync(path.join(__dirname, '../entry/src/main/ets/pages
   .replace(/\r\n/g, '\n').replace('struct Index', 'class Index');
 const ast = ts.createSourceFile('Index.ts', source, ts.ScriptTarget.Latest, true);
 const page = ast.statements.find(ts.isClassDeclaration);
-const names = ['modalFocusId', 'updateModalFocus', 'finishLaunch',
+const names = ['modalFocusId', 'updateModalFocus', 'finishLaunch', 'dismissDecisionDialog',
   'showMenuInfo', 'switchHelpPage', 'closeHelpDialog', 'backHelpDialog'];
 const methods = page.members.filter(member => names.includes(member.name?.text)).map(member => member.getText(ast));
 assert.equal(methods.length, names.length);
@@ -81,6 +81,16 @@ for (const name of ['market-dialog', 'decision-dialog']) {
   assert.equal(keyboardModes.at(-1), 1, 'Restore the main view keyboard mode');
 }
 
+instance.showDecision = true;
+instance.viewModel.showModelLoadDialog = true;
+assert.equal(instance.modalFocusId(), 'load-dialog', 'A load started from decision trial owns modal focus');
+instance.viewModel.dismissTopDialogIfIdle = () => {
+  instance.viewModel.showModelLoadDialog = false;
+  return true;
+};
+assert.equal(instance.dismissDecisionDialog(), true);
+assert.equal(instance.modalFocusId(), 'decision-dialog', 'Dismissing loading keeps the decision form open');
+assert.equal(instance.dismissDecisionDialog(), true);
 instance.helpDialog = 'settings';
 instance.updateModalFocus();
 instance.helpDialog = '';
