@@ -16,7 +16,7 @@ export interface FadingMarkdownSpan {
 }
 
 function sliceSpan(span: MarkdownSpan, text: string): MarkdownSpan {
-  return { text, bold: span.bold, italic: span.italic, code: span.code,
+  return { text, math: span.math, mathDisplay: span.mathDisplay, bold: span.bold, italic: span.italic, code: span.code,
     link: span.link, strikethrough: span.strikethrough }
 }
 
@@ -53,7 +53,7 @@ export class StreamingTextFade {
       const end = offset + span.text.length
       let cursor = offset
       active.forEach((birth: TextBirth) => {
-        if (span.code || birth.end <= cursor || birth.start >= end) return
+        if (span.code || span.math !== undefined || birth.end <= cursor || birth.start >= end) return
         const start = Math.max(cursor, birth.start)
         if (start > cursor) {
           result.push({ span: sliceSpan(span, span.text.substring(cursor - offset, start - offset)),

@@ -1,3 +1,4 @@
+import { MathRenderHost } from '../components/MathRenderHost'
 import { usesLaya } from '../models/LayaModelConfig'
 // Derived from Turbo1123/turbo-ai-chat-harmonyos and subsequently modified.
 // See README.md and Git history for provenance and change details.
@@ -48,6 +49,7 @@ interface DownloadTaskMotionState {
 @Entry
 @Component
 struct Index {
+  @StorageLink('mathRendererNeeded') private mathRendererNeeded: boolean = false
   @State private showTrialHistory: boolean = false
   @State @Watch('onSettingsChanged') private shareReplyId: number = 0
   private shareTurns: ChatShareTurn[] = []
@@ -1091,6 +1093,7 @@ struct Index {
 
   build() {
     Stack() {
+      if (this.mathRendererNeeded) { MathRenderHost() }
       Column() {
         if (this.desktopTitleVisible) {
           DesktopTitleBar({

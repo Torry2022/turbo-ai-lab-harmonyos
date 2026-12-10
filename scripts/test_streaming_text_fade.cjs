@@ -94,8 +94,8 @@ assert(!bubble.includes('JSON.stringify(block)'));
 let now = 3000, tick = null;
 const instanceSource = component.slice(component.indexOf('export struct StreamingText'),
   component.indexOf('  build()')).replace('export struct', 'export class')
-  .replace(/@Prop|@State|@Watch\('[^']*'\)/g, '') + '}';
-const context = { exports: {}, StreamingTextFade, parseInlineMarkdown,
+  .replace(/@StorageProp\('[^']*'\)|@Prop|@State|@Watch\('[^']*'\)/g, '') + '}';
+const context = { exports: {}, StreamingTextFade, parseInlineMarkdown, parseMathText: load('markdown').parseMathText,
   $r: name => name, Date: { now: () => now },
   setInterval: (callback, interval) => {
     assert.equal(interval, 16);
@@ -124,3 +124,15 @@ assert(tick);
 nativeText.aboutToDisappear();
 assert.equal(tick, null, 'Unmounting cannot leave a paint timer running');
 console.log('PASS incremental text fade, stable prefixes, Unicode, Markdown, terminal flush and native selection');
+const formulaSource = String.raw`\sum_{i=1}^n x_i`;
+context.formulaInk = () => '#292929';
+context.mathRenderer = { peek: (_source, display) => ({uri: display ? 'display.svg' : 'inline.svg', width: display ? 60 : 30,
+  height: display ? 40 : 20, depth: 4, error: false}) };
+const mixedFormula = new context.exports.StreamingText();
+mixedFormula.text = '$' + formulaSource + '$ and \\[' + formulaSource + '\\]';
+mixedFormula.aboutToAppear();
+const formulaIndices = mixedFormula.parts.map((part, index) => part.span.math ? index : -1).filter(index => index >= 0);
+assert.equal(formulaIndices.length, 2);
+assert.equal(mixedFormula.formulaAt(formulaIndices[0]).uri, 'inline.svg');
+assert.equal(mixedFormula.formulaAt(formulaIndices[1]).uri, 'display.svg');
+console.log('PASS identical sources retain independent inline and display formula images');

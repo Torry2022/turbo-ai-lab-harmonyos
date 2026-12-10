@@ -52,6 +52,12 @@ The project can serve as a development and integration reference for local AI ap
 
 ## Recent Highlights
 
+### v2.6.1 — Offline math typesetting and complete image sharing
+
+- Bundled MathJax typesets inline and display formulas offline, including common AMS notation, fractions, roots, integrals, matrices and Chinese text within formulas.
+- Chat and share images use the same typesetter across lists, tables and reasoning content. Wide formulas scroll horizontally in chat; share images prefer mathematical line breaks and widen the canvas when necessary to preserve the full content.
+- Copied replies retain the LaTeX source. Unclosed formulas, unsupported commands and syntax errors remain visible as source.
+
 ### v2.6.0 — Introducing Turbo AI Lab
 
 - Renamed the app to Turbo AI Lab and updated its icon. An in-place upgrade with the same bundle ID and signing identity preserves conversations, models and settings.
@@ -301,6 +307,7 @@ Turbo AI Lab is a local AI application for HarmonyOS NEXT that runs a range of M
 
 - Run text and multimodal large language models directly on the device through MNN. Once a model is installed, text conversations, image questions and follow-up questions work without an internet connection. Compatible vision models can take multiple images in a single turn.
 - Replies stream as they are generated and can render Markdown, code, formulas, tables and reasoning content. Deep-thinking controls and offline Mandarin dictation are also available.
+- **Mathematical notation.** Bundled MathJax typesets inline and display formulas offline, including common AMS notation, in both chat and share images. Copied replies preserve the LaTeX source; unsupported syntax remains visible as source.
 - Stop generation, edit a question or regenerate an answer. Content already produced is retained after a stop, timeout or output limit, while regenerated answers remain available as switchable versions that can continue the conversation.
 
 ### Context and history

@@ -191,6 +191,7 @@ export struct DesktopHelpDialog {
                     this.LicenseButton('MNN Runtime 许可', 'apache-2.0.txt')
                     this.LicenseButton('utf8proc 与 Unicode 数据许可', 'utf8proc.txt')
                     this.LicenseButton('PrismJS 许可', 'prismjs.txt')
+                    this.LicenseButton('MathJax 与数学字体许可', 'mathjax.txt')
                     Text('下载的模型适用各自发布页列出的条款。').fontSize(12).lineHeight(18)
                       .fontColor($r('app.color.text_secondary')).width('100%').margin({ top: 12 })
                   }.width('100%').alignItems(HorizontalAlign.Start)

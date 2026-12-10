@@ -1,4 +1,5 @@
 import { DisplayFormula } from './DisplayFormula'
+import { FormulaImage, mathRenderer } from '../services/MathRenderer'
 import { CodeBlockText } from './CodeBlockText'
 import { codeLanguageLabel, highlightCode } from '../utils/codeHighlight'
 import { canShareChatReply } from '../utils/chatShare'
@@ -128,6 +129,7 @@ export struct MessageBubble {
   private modelNameOutsideDismissedAt: number = -1
   @State private selectionSnapshot: string = ''
   @State private tableViewportWidth: number = 0
+  @State private tableFormulaRevision: number = 0
   private measuredTableWidths: WeakMap<MarkdownBlock, number[]> = new WeakMap()
   private answerSelection: Map<string, MessageSelectionPart> = new Map()
   private selectionController: SelectionContainerController | undefined = undefined
@@ -163,13 +165,13 @@ export struct MessageBubble {
   }
 
   private updateAnswerSelection(text: string, start: number, end: number,
-    block: number, row: number = 0, column: number = 0, kind: string = 'text'): void {
+    block: number, row: number = 0, column: number = 0, kind: string = 'text', nativeText?: string): void {
     if (!deviceInfo.apiAvailable('26.0.0')) return
     const key = `${block}:${row}:${column}`
     if (start < 0 || end <= start) {
       this.answerSelection.delete(key)
     } else {
-      this.answerSelection.set(key, { block, row, column, kind, text: text.substring(start, end) })
+      this.answerSelection.set(key, { block, row, column, kind, text: text.substring(start, end), nativeText })
     }
   }
 
@@ -425,9 +427,9 @@ export struct MessageBubble {
       inlineCode: true,
       streaming: this.message.generationState === 'generating' && this.selectionSnapshot.length === 0 && kind !== 'table',
       onOpenLink: (url: string) => this.confirmOpenLink(url),
-      onSelectionChange: (start: number, end: number) => {
+      onSelectionChange: (start: number, end: number, nativeText?: string) => {
         this.updateAnswerSelection(this.inlinePlainText(this.markdownLineText(blockIndex, rowIndex, columnIndex, kind)),
-          start, end, blockIndex, rowIndex, columnIndex, kind)
+          start, end, blockIndex, rowIndex, columnIndex, kind, nativeText)
       }
     })
   }
@@ -443,8 +445,8 @@ export struct MessageBubble {
         textLineHeight: 22,
         streaming: this.message.generationState === 'generating' && this.selectionSnapshot.length === 0,
         onOpenLink: (url: string) => this.confirmOpenLink(url),
-        onSelectionChange: (start: number, end: number) => {
-          this.updateAnswerSelection(this.inlinePlainText(this.markdownBlock(blockIndex).text), start, end, blockIndex)
+        onSelectionChange: (start: number, end: number, nativeText?: string) => {
+          this.updateAnswerSelection(this.inlinePlainText(this.markdownBlock(blockIndex).text), start, end, blockIndex, 0, 0, 'text', nativeText)
         }
       })
     } else if (this.markdownBlock(blockIndex).type === 'math') {
@@ -457,7 +459,7 @@ export struct MessageBubble {
             this.markdownBlock(blockIndex).codeClosed === true),
           dark: this.darkAppearance,
           selectable: true,
-          onSelectionChange: (start: number, end: number) => {
+          onSelectionChange: (start: number, end: number, nativeText?: string) => {
             this.updateAnswerSelection(this.codeText(blockIndex), start, end, blockIndex)
           }
         })
@@ -488,7 +490,7 @@ export struct MessageBubble {
       .backgroundColor($r('app.color.quote_background'))
       .borderRadius(4)
     } else if (this.markdownBlock(blockIndex).type === 'table') {
-      this.MarkdownTable(blockIndex, this.chatTableWidths(blockIndex, this.tableViewportWidth))
+      this.MarkdownTable(blockIndex)
     } else if (this.markdownBlock(blockIndex).type === 'horizontal-rule') {
       Divider()
         .strokeWidth(1)
@@ -513,9 +515,9 @@ export struct MessageBubble {
               textLineHeight: 22,
               streaming: this.message.generationState === 'generating' && this.selectionSnapshot.length === 0,
               onOpenLink: (url: string) => this.confirmOpenLink(url),
-              onSelectionChange: (start: number, end: number) => {
+              onSelectionChange: (start: number, end: number, nativeText?: string) => {
                 this.updateAnswerSelection(this.inlinePlainText(this.markdownBlock(blockIndex).items[itemIndex]),
-                  start, end, blockIndex, itemIndex, 1, 'list')
+                  start, end, blockIndex, itemIndex, 1, 'list', nativeText)
               }
             }).layoutWeight(1)
           }
@@ -529,7 +531,7 @@ export struct MessageBubble {
     }
   }
 
-  private chatTableWidths(blockIndex: number, viewport: number): number[] {
+  private chatTableWidths(blockIndex: number, viewport: number, _formulaRevision: number): number[] {
     const block = this.markdownBlock(blockIndex)
     let widths = this.measuredTableWidths.get(block)
     if (!widths) {
@@ -543,12 +545,31 @@ export struct MessageBubble {
         }, 0)
       }, 8, 44, 240)
       this.measuredTableWidths.set(block, widths)
+      // Plain text may wrap at the normal column cap; an ImageSpan is indivisible.
+      // Expand only columns whose actual formula image needs more room.
+      for (const row of [block.headers ?? [], ...(block.rows ?? [])]) {
+        row.forEach((cell: string, column: number) => {
+          for (const span of parseInlineMarkdown(cell)) {
+            if (span.math === undefined) continue
+            mathRenderer.render(span.math, span.mathDisplay === true, 14, span.mathDisplay ? 224 : 0, '#292929')
+              .then((image: FormulaImage) => {
+                const current = this.measuredTableWidths.get(block)
+                const required = Math.ceil(image.width) + 18
+                if (image.error || !current || required <= current[column]) return
+                const next = current.slice()
+                next[column] = required
+                this.measuredTableWidths.set(block, next)
+                this.tableFormulaRevision++
+              })
+          }
+        })
+      }
     }
     return fillTableWidth(widths, viewport)
   }
 
   @Builder
-  private MarkdownTable(blockIndex: number, widths: number[]) {
+  private MarkdownTable(blockIndex: number) {
     Column() {
       Scroll() {
         Column({ space: 0 }) {
@@ -559,7 +580,7 @@ export struct MessageBubble {
                   this.MarkdownLine($r('app.color.text_title'), blockIndex, 0, hi, 'table')
                 }
                 .padding({ left: 8, right: 8, top: 4, bottom: 4 })
-                .width(widths[hi])
+                .width(this.chatTableWidths(blockIndex, this.tableViewportWidth, this.tableFormulaRevision)[hi])
               }, (_h: string, hi: number) => `h-${blockIndex}-${hi}`)
             }
             .width('100%')
@@ -575,7 +596,7 @@ export struct MessageBubble {
                     this.MarkdownLine($r('app.color.code_text'), blockIndex, ri + 1, ci, 'table')
                   }
                   .padding({ left: 8, right: 8, top: 3, bottom: 3 })
-                  .width(widths[ci])
+                  .width(this.chatTableWidths(blockIndex, this.tableViewportWidth, this.tableFormulaRevision)[ci])
                 }, (_cell: string, ci: number) => `c-${blockIndex}-${ri}-${ci}`)
               }
               .width('100%')
@@ -586,7 +607,7 @@ export struct MessageBubble {
             }, (_row: string[], ri: number) => `r-${blockIndex}-${ri}`)
           }
         }
-        .width(tableWidth(widths))
+        .width(tableWidth(this.chatTableWidths(blockIndex, this.tableViewportWidth, this.tableFormulaRevision)))
         .border({ width: 1, color: $r('app.color.divider') })
         .borderRadius(6)
         .clip(true)

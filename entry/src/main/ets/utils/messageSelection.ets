@@ -4,6 +4,7 @@ export interface MessageSelectionPart {
   column: number
   kind: string
   text: string
+  nativeText?: string
 }
 
 // Reformat only when selected nodes contain exactly the native selection text.
@@ -11,8 +12,8 @@ export function joinMessageSelection(parts: MessageSelectionPart[], nativeText: 
   const ordered = parts.filter((part: MessageSelectionPart) => part.text.length > 0)
     .sort((a: MessageSelectionPart, b: MessageSelectionPart) =>
       a.block - b.block || a.row - b.row || a.column - b.column)
-  const selectedLines = ordered.map((part: MessageSelectionPart) => part.text).join('\n').split('\n').sort()
-  const nativeLines = nativeText.split('\n').sort()
+  const selectedLines = ordered.map((part: MessageSelectionPart) => (part.nativeText ?? part.text).replace(/\uFFFC/g, '')).join('\n').split('\n').sort()
+  const nativeLines = nativeText.replace(/\uFFFC/g, '').split('\n').sort()
   if (selectedLines.length !== nativeLines.length ||
     selectedLines.some((line: string, index: number) => line !== nativeLines[index])) {
     return nativeText

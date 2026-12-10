@@ -1,0 +1,105 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self' data:">
+<script>
+window.MathJax = {
+  loader: { load: ['input/tex-base', '[tex]/ams', 'output/svg'], paths: { mathjax: '.', tex: './input/tex/extensions', 'mathjax-newcm': './newcm' } },
+  startup: { typeset: false, ready() {
+    MathJax.startup.defaultReady();
+    MathJax.startup.promise.then(() => { if (window.nativeMath) nativeMath.ready(); });
+  } },
+  tex: { packages: ['base', 'ams'], maxBuffer: 16000,
+    maxMacros: 1000, formatError(jax, error) { throw error; } },
+  output: { font: 'mathjax-newcm', fontPath: '.' },
+  svg: { fontCache: 'none', dynamicPrefix: './newcm/svg/dynamic',
+    displayOverflow: 'linebreak', linebreaks: { inline: false, width: '100%' } }
+};
+window.renderFormula = async function(request) {
+    try {
+      if (/\\(?:gdef|global|newcommand|renewcommand|def|let|require|href|html|style|class|cssId)\b/.test(request.source)) throw Error('Unsupported macro');
+      MathJax.texReset();
+      const container = await MathJax.tex2svgPromise(request.source, {
+        display: request.display, em: request.size, ex: request.size * .442,
+        containerWidth: request.width || 100000
+      });
+      if (container.querySelector('[data-mjx-error], [data-mml-node="merror"], mjx-merror')) throw Error('Invalid formula');
+      const svg = container.querySelector('svg');
+      if (!svg) throw Error('Missing formula');
+      const em = request.size;
+      function length(value) {
+        const n = parseFloat(value || '0');
+        return /ex$/.test(value) ? n * em * .442 : /em$/.test(value) ? n * em : n;
+      }
+      const widthValue = svg.getAttribute('width');
+      let width = widthValue.endsWith('%') ? Number(svg.getAttribute('viewBox').split(/\s+/)[2]) * em / 1000 : length(widthValue);
+      let height = length(svg.getAttribute('height'));
+      let depth = Math.max(0, -length(svg.style.verticalAlign));
+      if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0 ||
+          width > 8192 || height > 8192 || width * height > 4000000) throw Error('Formula exceeds render budget');
+      // Keep a small transparent inset so radical/italic strokes survive native image clipping.
+      const box = svg.getAttribute('viewBox').split(/\s+/).map(Number);
+      const pad = 2;
+      const unit = box[3] / height;
+      svg.setAttribute('viewBox', [box[0] - pad * unit, box[1] - pad * unit,
+        box[2] + 2 * pad * unit, box[3] + 2 * pad * unit].join(' '));
+      svg.setAttribute('width', String(width + 2 * pad));
+      svg.setAttribute('height', String(height + 2 * pad));
+      svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      svg.removeAttribute('style');
+      svg.setAttribute('color', request.ink);
+      svg.querySelectorAll('[fill="currentColor"], [stroke="currentColor"]').forEach(node => {
+        for (const attr of ['fill', 'stroke']) if (node.getAttribute(attr) === 'currentColor') node.setAttribute(attr, request.ink);
+      });
+      // Chinese text in \text uses the system font on both the browser and the native side.
+      svg.querySelectorAll('text').forEach(node => node.setAttribute('font-family', 'HarmonyOS Sans, sans-serif'));
+      // Native SVG does not paint text nodes. Rasterize just those glyphs on a
+      // local canvas and embed them; all mathematical paths remain vector graphics.
+      for (const text of svg.querySelectorAll('text')) {
+        const canvas = document.createElement('canvas');
+        const context = canvas.getContext('2d');
+        const fontSize = parseFloat(text.getAttribute('font-size') || '1000');
+        const scale = request.size * 3 / 1000;
+        const font = `${fontSize * scale}px "HarmonyOS Sans", sans-serif`;
+        context.font = font;
+        const metrics = context.measureText(text.textContent);
+        const ascent = Math.ceil(metrics.actualBoundingBoxAscent || fontSize * scale);
+        const descent = Math.ceil(metrics.actualBoundingBoxDescent || fontSize * scale * .2);
+        canvas.width = Math.ceil(metrics.width) + 4;
+        canvas.height = ascent + descent + 4;
+        context.font = font;
+        context.fillStyle = request.ink;
+        context.fillText(text.textContent, 2, ascent + 2);
+        const image = document.createElementNS('http://www.w3.org/2000/svg', 'image');
+        image.setAttribute('x', String((parseFloat(text.getAttribute('x')) || 0) - 2 / scale));
+        image.setAttribute('y', String((parseFloat(text.getAttribute('y')) || 0) - (ascent + 2) / scale));
+        image.setAttribute('width', String(canvas.width / scale));
+        image.setAttribute('height', String(canvas.height / scale));
+        image.setAttribute('transform', text.getAttribute('transform') || '');
+        image.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', canvas.toDataURL('image/png'));
+        text.replaceWith(image);
+      }
+      // System-font glyphs can exceed TeX's estimated ascent. Measure their actual
+      // bounds so neither those glyphs nor overhanging mathematical strokes get clipped.
+      document.body.appendChild(svg);
+      const drawn = svg.getBBox();
+      svg.remove();
+      const current = svg.getAttribute('viewBox').split(/\s+/).map(Number);
+      const left = Math.min(current[0], drawn.x - pad * unit);
+      const top = Math.min(current[1], drawn.y - pad * unit);
+      const right = Math.max(current[0] + current[2], drawn.x + drawn.width + pad * unit);
+      const bottom = Math.max(current[1] + current[3], drawn.y + drawn.height + pad * unit);
+      const extraBottom = (bottom - current[1] - current[3]) / unit;
+      width = (right - left) / unit - 2 * pad;
+      height = (bottom - top) / unit - 2 * pad;
+      depth += extraBottom;
+      svg.setAttribute('viewBox', [left, top, right - left, bottom - top].join(' '));
+      svg.setAttribute('width', String(width + 2 * pad));
+      svg.setAttribute('height', String(height + 2 * pad));
+      nativeMath.complete(JSON.stringify({ id: request.id, svg: svg.outerHTML,
+        width: width + 2 * pad, height: height + 2 * pad, depth: depth + pad, error: false }));
+    } catch (error) {
+      nativeMath.complete(JSON.stringify({ id: request.id, error: true }));
+    }
+};
+</script>
+<script src="startup.js"></script>

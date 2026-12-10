@@ -1,6 +1,6 @@
 import { ChatMessage } from '../models/ChatTypes'
 import { parseAssistantText } from './thinking'
-import { MarkdownBlock, parseLightMarkdown } from './markdown'
+import { findInlineFormula, MarkdownBlock, parseLightMarkdown } from './markdown'
 import { CodeRun, highlightCode, sliceCodeRuns } from './codeHighlight'
 import { MarkdownTableSection, splitTableColumns, tableColumnWidths } from './markdownTable'
 
@@ -90,6 +90,14 @@ function splitShareText(text: string, limit: number): string[] {
     if (end < text.length) {
       const line = text.lastIndexOf('\n', end - 1)
       if (line > start + limit / 2) end = line + 1
+      let formula = findInlineFormula(text, start)
+      while (formula && formula.start < end) {
+        if (formula.end > end) {
+          end = formula.start > start ? formula.start : formula.end
+          break
+        }
+        formula = findInlineFormula(text, formula.end)
+      }
       const last = text.charCodeAt(end - 1)
       if (last >= 0xD800 && last <= 0xDBFF) end--
     }
@@ -100,7 +108,8 @@ function splitShareText(text: string, limit: number): string[] {
 }
 
 export function planChatShare(turns: ChatShareTurn[], thinking: boolean, metrics: boolean, showAllColumns: boolean,
-  measureTableCell: (text: string, header: boolean) => number): ChatShareLayout {
+  measureTableCell: (text: string, header: boolean) => number,
+  contentWidth: number = CHAT_SHARE_CONTENT_WIDTH): ChatShareLayout {
   const pieces: ChatSharePiece[] = [{ kind: 'top', index: 0 }]
   let hasWideTables = false
   turns.forEach((turn: ChatShareTurn, index: number) => {
@@ -112,9 +121,9 @@ export function planChatShare(turns: ChatShareTurn[], thinking: boolean, metrics
     pieces.push({ kind: 'answer', index })
     for (const block of turn.blocks) {
       if (block.type === 'table') {
-        const widths = tableColumnWidths(block, measureTableCell, CHAT_SHARE_TABLE_CELL_PADDING, 36, CHAT_SHARE_CONTENT_WIDTH)
+        const widths = tableColumnWidths(block, measureTableCell, CHAT_SHARE_TABLE_CELL_PADDING, 36, contentWidth)
         const rows = block.rows ?? []
-        const sections = splitTableColumns(widths, CHAT_SHARE_CONTENT_WIDTH)
+        const sections = splitTableColumns(widths, contentWidth)
         if (sections.length > 1) hasWideTables = true
         const visible = showAllColumns ? sections : sections.slice(0, 1)
         const omittedColumns = !showAllColumns && sections.length > 1 ? widths.length - sections[0].columns.length : 0

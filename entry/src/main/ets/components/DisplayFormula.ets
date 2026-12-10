@@ -1,35 +1,61 @@
-import { MathSegment, parseDisplayFormula } from '../utils/displayFormula'
+import { pasteboard } from '@kit.BasicServicesKit'
+import { FormulaImage, formulaInk, mathRenderer } from '../services/MathRenderer'
+import { CHAT_TABLE_SCROLL_PREFIX } from '../utils/markdownTable'
 
 @Component
 export struct DisplayFormula {
-  @Prop source: string = ''
-  @Prop ink: ResourceColor = $r('app.color.text_body')
-  @Prop surfaceColor: ResourceColor = $r('app.color.code_background')
+  @Prop @Watch('updateFormula') source: string = ''
+  @Prop @Watch('updateFormula') ink: ResourceColor = $r('app.color.text_body')
+  @Prop contentWidth: number = 0
+  @Prop exportImage: boolean = false
+  @StorageProp('darkAppearance') @Watch('updateFormula') private dark: boolean = false
+  @State private viewport: number = 332
+  @State private formula: FormulaImage | undefined = undefined
+  private revision: number = 0
 
-  private segments(): MathSegment[] {
-    return parseDisplayFormula(this.source)
+  aboutToAppear(): void { this.updateFormula() }
+
+  private updateFormula(): void {
+    const width = this.contentWidth || this.viewport
+    const color = formulaInk(this.ink)
+    const revision = ++this.revision
+    this.formula = mathRenderer.peek(this.source, true, 17, width, color)
+    mathRenderer.render(this.source, true, 17, width, color).then((image: FormulaImage) => {
+      if (revision === this.revision) this.formula = image
+    })
   }
 
-  private fractionWidth(segment: MathSegment): number {
-    return Math.max(27, Math.min(150, Math.max(segment.text.length, segment.denominator?.length ?? 0) * 9 + 12))
+  private copyFormula(): void {
+    pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN,
+      '$$\n' + this.source + '\n$$')).then(() => {
+      this.getUIContext().getPromptAction().showToast({ message: '公式源码已复制' })
+    }).catch(() => {})
+  }
+
+  @Builder
+  private FormulaContent() {
+    if (this.formula && !this.formula.error) {
+      Image(this.formula.uri).width(this.formula.width).height(this.formula.height)
+        .objectFit(ImageFit.Contain).accessibilityText(this.source)
+        .gesture(LongPressGesture().onAction(() => this.copyFormula()))
+    } else {
+      Text(this.source).fontSize(17).fontColor(this.ink).copyOption(CopyOptions.LocalDevice)
+        .wordBreak(WordBreak.BREAK_WORD).width('100%')
+    }
   }
 
   build() {
-    Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Center, alignItems: ItemAlign.Center }) {
-      ForEach(this.segments(), (seg: MathSegment) => {
-        if (seg.denominator !== undefined) {
-          Column({ space: 2 }) {
-            Text(seg.text).fontSize(15).fontColor(this.ink).textAlign(TextAlign.Center)
-            Row().width('100%').height(1).backgroundColor(this.ink)
-            Text(seg.denominator).fontSize(15).fontColor(this.ink).textAlign(TextAlign.Center)
-          }.width(this.fractionWidth(seg))
-            .padding({ left: 4, right: 4 }).margin({ left: 2, right: 2 })
-        } else {
-          Text(seg.text).fontSize(17).lineHeight(24).fontColor(this.ink)
-            .constraintSize({ maxWidth: '100%' }).wordBreak(WordBreak.BREAK_WORD)
-        }
-      }, (_seg: MathSegment, index: number) => String(index))
-    }.width('100%').padding(10).backgroundColor(this.surfaceColor).borderRadius(6)
-      .accessibilityText(this.source)
+    if (this.exportImage) {
+      this.FormulaContent()
+    } else {
+      Scroll() {
+        Row() { this.FormulaContent() }.constraintSize({ minWidth: '100%' }).justifyContent(FlexAlign.Center)
+      }.width('100%').padding({ top: 8, bottom: 8 }).scrollable(ScrollDirection.Horizontal)
+        .scrollBar(BarState.Auto).id(CHAT_TABLE_SCROLL_PREFIX + 'formula-' + this.getUniqueId())
+        .onAreaChange((_old: Area, area: Area) => {
+          const width = Math.floor(Number(area.width))
+          if (width > 0 && width !== this.viewport) { this.viewport = width; this.updateFormula() }
+        })
+    }
   }
 }

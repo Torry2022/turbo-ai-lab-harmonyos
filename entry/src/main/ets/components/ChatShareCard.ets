@@ -31,6 +31,7 @@ export struct ChatShareBadge {
 @Component
 export struct ChatShareCard {
   @Prop turns: ChatShareTurn[] = []
+  @Prop contentWidth: number = CHAT_SHARE_CONTENT_WIDTH
   @Prop title: string = ''
   @Prop metrics: boolean = false
   @Prop dark: boolean = false
@@ -61,10 +62,9 @@ export struct ChatShareCard {
   private TableRow(row: string[], table: MarkdownTableSection, header: boolean) {
     Row() {
       ForEach(table.columns, (column: number, index: number) => {
-        Text(row[column] ?? '').fontSize(CHAT_SHARE_TABLE_FONT_SIZE).fontColor(this.ink())
-          .fontWeight(header ? FontWeight.Medium : FontWeight.Normal)
+        StreamingText({ text: row[column] ?? '', textSize: CHAT_SHARE_TABLE_FONT_SIZE, color: this.ink(), bold: header, textLineHeight: 18 })
           .padding({ left: CHAT_SHARE_TABLE_CELL_PADDING, right: CHAT_SHARE_TABLE_CELL_PADDING, top: 7, bottom: 7 })
-          .width(table.widths[index]).wordBreak(WordBreak.BREAK_WORD)
+          .width(table.widths[index])
       }, (column: number) => String(column))
     }.width('100%').alignItems(VerticalAlign.Top)
       .backgroundColor(header ? (this.dark ? '#203447' : '#E9EEF3') : Color.Transparent)
@@ -84,7 +84,7 @@ export struct ChatShareCard {
   @Builder
   private Block(block: MarkdownBlock) {
     if (block.type === 'math') {
-      DisplayFormula({ source: block.text, ink: this.ink(), surfaceColor: this.inset() })
+      DisplayFormula({ source: block.text, ink: this.ink(), contentWidth: this.contentWidth, exportImage: true })
     } else if (block.type === 'code') {
       Column({ space: 5 }) {
         if (block.language) {
@@ -185,8 +185,7 @@ export struct ChatShareCard {
           Text('深度思考').fontSize(12).fontWeight(FontWeight.Medium)
             .fontColor(this.dark ? '#A9B9C8' : '#626262')
         }
-        Text(this.piece.text ?? '').fontSize(13).lineHeight(20).fontColor(this.dark ? '#92A6B8' : '#626262')
-          .width('100%').wordBreak(WordBreak.BREAK_WORD)
+        StreamingText({ text: this.piece.text ?? '', inlineMarkdown: false, textSize: 13, textLineHeight: 20, color: this.dark ? '#92A6B8' : '#626262' }).width('100%')
       }.alignItems(HorizontalAlign.Start).width('100%').padding(10).borderRadius(8)
         .backgroundColor(this.dark ? '#172331' : '#F1F1F1')
     } else if (this.piece.kind === 'answer') {
@@ -218,8 +217,8 @@ export struct ChatShareCard {
     Column() {
       Column({ space: 8 }) {
         this.Section()
-      }.width(CHAT_SHARE_CONTENT_WIDTH).alignItems(HorizontalAlign.Start)
-    }.width(CHAT_SHARE_PANEL_WIDTH).alignItems(HorizontalAlign.Center)
+      }.width(this.contentWidth).alignItems(HorizontalAlign.Start)
+    }.width(this.contentWidth + 40).alignItems(HorizontalAlign.Center)
       .padding({
         top: this.piece.kind === 'top' ? (this.title ? 22 : 12) :
           this.piece.kind === 'question' ? (this.piece.index === 0 ? 14 : 30) : 8,

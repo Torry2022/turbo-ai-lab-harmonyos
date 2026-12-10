@@ -1,3 +1,4 @@
+import { prepareShareFormulas, shareFormulaCellWidth } from '../services/ShareFormulas'
 import { image } from '@kit.ImageKit'
 import { display } from '@kit.ArkUI'
 import fileUri from '@ohos.file.fileuri'
@@ -106,8 +107,8 @@ export struct ChatShareDialog {
   }
 
   @Builder
-  private Capture(turns: ChatShareTurn[], title: string, dark: boolean, metrics: boolean, piece: ChatSharePiece) {
-    ChatShareCard({ turns: turns, title: title, dark: dark, metrics: metrics, piece: piece })
+  private Capture(turns: ChatShareTurn[], title: string, dark: boolean, metrics: boolean, piece: ChatSharePiece, width: number) {
+    ChatShareCard({ turns: turns, title: title, dark: dark, metrics: metrics, piece: piece, contentWidth: width })
   }
 
   private async renderImage(revision: number): Promise<void> {
@@ -118,12 +119,15 @@ export struct ChatShareDialog {
       const title = this.title.trim()
       const dark = this.isDark()
       const metrics = this.metrics
+      const formulaWidth = await prepareShareFormulas(turns, this.thinking, dark)
+      if (revision !== this.revision) return
       const context = this.getUIContext()
       const measure = context.getMeasureUtils()
       const layout = planChatShare(turns, this.thinking, metrics, this.showAllColumns, (text: string, header: boolean) => {
-        return context.px2vp(measure.measureText({ textContent: text, fontSize: CHAT_SHARE_TABLE_FONT_SIZE,
+        const textWidth = context.px2vp(measure.measureText({ textContent: text, fontSize: CHAT_SHARE_TABLE_FONT_SIZE,
           fontWeight: header ? FontWeight.Medium : FontWeight.Normal }))
-      })
+        return Math.max(textWidth, shareFormulaCellWidth(text, dark))
+      }, formulaWidth)
       this.hasWideTables = layout.hasWideTables
       const maxPieceHeight = display.getDefaultDisplaySync().height
       const snapshot = this.getUIContext().getComponentSnapshot()
@@ -131,8 +135,10 @@ export struct ChatShareDialog {
       for (const piece of layout.pieces) {
         if (revision !== this.revision) return
         const hasImage = piece.kind === 'question' && !!turns[piece.index].question.imageUri
-        const pixels = await snapshot.createFromBuilder(() => { this.Capture(turns, title, dark, metrics, piece) },
-          hasImage ? 180 : 0, hasImage, { waitUntilRenderFinished: true, scale: 0.8 })
+        const hasFormula = piece.kind === 'thinking' || piece.block?.type === 'math' || piece.block?.text.includes('$') ||
+          piece.block?.text.includes('\\(') || piece.table !== undefined || (piece.block?.items.length ?? 0) > 0
+        const pixels = await snapshot.createFromBuilder(() => { this.Capture(turns, title, dark, metrics, piece, formulaWidth) },
+          (hasImage || hasFormula) ? 180 : 0, hasImage || hasFormula, { waitUntilRenderFinished: true, scale: 0.8 })
         snapshots.push(pixels)
         const size = (await pixels.getImageInfo()).size
         pixelsTotal += size.width * size.height
@@ -140,7 +146,7 @@ export struct ChatShareDialog {
           pixelsTotal > CHAT_SHARE_MAX_PIXELS) throw new Error('Share image exceeds supported dimensions')
       }
       if (revision !== this.revision) return
-      joined = await joinChatSharePixels(snapshots, dark)
+      joined = await joinChatSharePixels(snapshots, dark, formulaWidth + 40)
       const info = await joined.getImageInfo()
       if (revision !== this.revision) return
       const path = await writeChatShareImage(this.getUIContext().getHostContext() as common.UIAbilityContext, joined)

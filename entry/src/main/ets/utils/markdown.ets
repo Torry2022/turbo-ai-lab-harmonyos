@@ -1,6 +1,83 @@
+export interface InlineFormula {
+  display: boolean
+  start: number
+  end: number
+  source: string
+}
+
+function escaped(text: string, index: number): boolean {
+  let slashes = 0
+  while (index > 0 && text[--index] === '\\') slashes++
+  return slashes % 2 === 1
+}
+
+// Leave unmatched delimiters and monetary amounts untouched, including while streaming.
+export function findInlineFormula(text: string, from: number): InlineFormula | undefined {
+  for (let start = from; start < text.length; start++) {
+    const displayDollar = text.slice(start, start + 2) === '$$'
+    const displayBracket = text.slice(start, start + 2) === '\\['
+    const display = displayDollar || displayBracket
+    const dollar = text[start] === '$' && text[start - 1] !== '$' && text[start + 1] !== '$'
+    const paren = text.slice(start, start + 2) === '\\('
+    if ((!display && !dollar && !paren) || escaped(text, start)) continue
+    const opening = dollar ? 1 : 2
+    const close = displayDollar ? '$$' : displayBracket ? '\\]' : dollar ? '$' : '\\)'
+    let end = text.indexOf(close, start + opening)
+    while (end >= 0 && escaped(text, end)) end = text.indexOf(close, end + close.length)
+    if (end < 0) continue
+    const source = text.slice(start + opening, end)
+    if (!source.trim() || (!display && source.includes('\n')) || (dollar &&
+      (/^\s|\s$/.test(source) || /^\d[\d,.]*$/.test(source) || (/^\d[\d,.]*(?:\s|[，。元])/.test(source) && !/[=+*/^_<>]|\\[A-Za-z]/.test(source)) || /\d/.test(text[end + 1] ?? '')))) continue
+    return { start, end: end + close.length, source, display }
+  }
+  return undefined
+}
+
+// Thinking text keeps its original punctuation and Markdown markers, while sharing
+// the same formula recognition and code protection as the answer body.
+export function parseMathText(text: string): MarkdownSpan[] {
+  const spans: MarkdownSpan[] = []
+  let start = 0
+  let cursor = 0
+  while (cursor < text.length) {
+    const formula = findInlineFormula(text, cursor)
+    const code = text.indexOf('`', cursor)
+    if (code >= 0 && (!formula || code < formula.start)) {
+      let count = 1
+      while (text[code + count] === '`') count++
+      const end = text.indexOf('`'.repeat(count), code + count)
+      if (end < 0) break
+      cursor = end + count
+    } else if (formula) {
+      if (formula.start > start) spans.push({ text: text.slice(start, formula.start), bold: false })
+      spans.push({ text: text.slice(formula.start, formula.end), math: formula.source,
+        mathDisplay: formula.display, bold: false })
+      start = formula.end
+      cursor = formula.end
+    } else break
+  }
+  if (start < text.length) spans.push({ text: text.slice(start), bold: false })
+  return spans
+}
+
+// Native ImageSpan occupies one character in a selection; copying must retain its TeX source.
+export function formulaSelectionOffset(lengths: number[], imageSpans: boolean[], offset: number): number {
+  let visual = 0
+  let source = 0
+  for (let index = 0; index < lengths.length; index++) {
+    const count = imageSpans[index] ? 1 : lengths[index]
+    if (offset <= visual + count) return source + (imageSpans[index] ? (offset > visual ? lengths[index] : 0) : offset - visual)
+    visual += count
+    source += lengths[index]
+  }
+  return source
+}
+
 export interface MarkdownSpan {
   text: string
   bold: boolean
+  math?: string
+  mathDisplay?: boolean
   italic?: boolean
   code?: boolean
   link?: string
@@ -97,7 +174,21 @@ function parseTableRow(line: string): string[] {
 }
 
 function parseTableCells(line: string): string[] {
-  const cells = line.trim().split('|').map((c: string) => c.trim())
+  const cells: string[] = []
+  let cell = ''
+  const value = line.trim()
+  let formula = findInlineFormula(value, 0)
+  for (let index = 0; index < value.length; index++) {
+    if (formula && formula.start === index) {
+      cell += value.slice(index, formula.end)
+      index = formula.end - 1
+      formula = findInlineFormula(value, index + 1)
+    } else if (value[index] === '|' && !escaped(value, index)) {
+      cells.push(cell.trim())
+      cell = ''
+    } else cell += value[index]
+  }
+  cells.push(cell.trim())
   if (cells.length > 0 && cells[0].length <= 0) {
     cells.shift()
   }
@@ -161,7 +252,7 @@ function completeIncompleteInlineCode(text: string): string {
 }
 
 function sameSpanStyle(left: MarkdownSpan, right: MarkdownSpan): boolean {
-  return left.bold === right.bold &&
+  return left.math === undefined && right.math === undefined && left.bold === right.bold &&
     left.italic === right.italic &&
     left.code === right.code &&
     left.strikethrough === right.strikethrough &&
@@ -173,6 +264,8 @@ function cloneSpan(span: MarkdownSpan): MarkdownSpan {
     text: span.text,
     bold: span.bold
   }
+  cloned.mathDisplay = span.mathDisplay
+  cloned.math = span.math
   cloned.italic = span.italic
   cloned.code = span.code
   cloned.link = span.link
@@ -263,6 +356,14 @@ function parseInlineMarkdownUncached(text: string, streaming: boolean): Markdown
       }
     }
 
+    const formula = findInlineFormula(text, i)
+    if (formula && (bestStart < 0 || formula.start < bestStart)) {
+      bestKind = 'math'
+      bestStart = formula.start
+      bestEnd = formula.end
+      bestOpen = false
+    }
+
     // Check for link: [text](url)
     const linkStart = text.indexOf('[', i)
     if (linkStart >= 0 && (bestStart < 0 || linkStart < bestStart)) {
@@ -301,17 +402,23 @@ function parseInlineMarkdownUncached(text: string, streaming: boolean): Markdown
 
     let nextIndex: number = bestEnd + bestKind.length
 
-    if (bestOpen && inner.length === 0) {
+    if (bestKind === 'math' && formula) {
+      spans.push({ text: text.slice(bestStart, bestEnd), bold: false, math: formula.source, mathDisplay: formula.display })
+      nextIndex = bestEnd
+    } else if (bestOpen && inner.length === 0) {
       // The opening marker alone has no visible text yet.
     } else if (bestKind === '***' && inner.length > 0) {
-      const s: MarkdownSpan = { text: inner, bold: true, italic: true }
-      spans.push(s)
+      spans.push(...parseInlineMarkdown(inner, streaming).map((span: MarkdownSpan) => {
+        return { text: span.text, bold: true, italic: true, math: span.math, mathDisplay: span.mathDisplay, code: span.code, link: span.link } as MarkdownSpan
+      }))
     } else if (bestKind === '**' && inner.length > 0) {
-      const s: MarkdownSpan = { text: inner, bold: true }
-      spans.push(s)
+      spans.push(...parseInlineMarkdown(inner, streaming).map((span: MarkdownSpan) => {
+        return { text: span.text, bold: true, italic: span.italic, math: span.math, mathDisplay: span.mathDisplay, code: span.code, link: span.link } as MarkdownSpan
+      }))
     } else if (bestKind === '*' && inner.length > 0) {
-      const s: MarkdownSpan = { text: inner, bold: false, italic: true }
-      spans.push(s)
+      spans.push(...parseInlineMarkdown(inner, streaming).map((span: MarkdownSpan) => {
+        return { text: span.text, bold: span.bold, italic: true, math: span.math, mathDisplay: span.mathDisplay, code: span.code, link: span.link } as MarkdownSpan
+      }))
     } else if (bestKind === '`' && inner.length > 0) {
       const s: MarkdownSpan = { text: inner, bold: false, code: true }
       spans.push(s)

@@ -1,7 +1,6 @@
 import { describe, expect, it } from '@ohos/hypium'
 import { parseInlineMarkdown, parseLightMarkdown } from '../../../main/ets/utils/markdown'
 
-import { parseDisplayFormula } from '../../../main/ets/utils/displayFormula'
 
 export default function markdownTest(): void {
   describe('MarkdownParser', () => {
@@ -23,10 +22,7 @@ export default function markdownTest(): void {
       const source = '$ \\frac{120\\,\\text{ms}}{80\\,\\text{ms}} = \\frac{3}{2} $'
       const blocks = parseLightMarkdown('Before\n' + source + '\nAfter')
       expect(blocks.map((block) => block.type).join(',')).assertEqual('paragraph,math,paragraph')
-      const segments = parseDisplayFormula(blocks[1].text)
-      expect(segments[0].text).assertEqual('120 ms')
-      expect(segments[0].denominator).assertEqual('80 ms')
-      expect(segments[2].denominator).assertEqual('2')
+      expect(blocks[1].text).assertEqual(source.slice(1, -1).trim())
       const fence = String.fromCharCode(96).repeat(3)
       expect(parseLightMarkdown(fence + '\n' + source + '\n' + fence)[0].type).assertEqual('code')
       expect(parseLightMarkdown('$120 and $')[0].type).assertEqual('paragraph')

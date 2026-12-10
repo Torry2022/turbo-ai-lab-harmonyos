@@ -57,7 +57,7 @@ export async function shareChatShareImage(context: common.UIAbilityContext, path
   })
 }
 
-export async function joinChatSharePixels(parts: image.PixelMap[], dark: boolean): Promise<image.PixelMap> {
+export async function joinChatSharePixels(parts: image.PixelMap[], dark: boolean, panelWidth: number = CHAT_SHARE_PANEL_WIDTH): Promise<image.PixelMap> {
   const info = await Promise.all(parts.map((part: image.PixelMap) => part.getImageInfo()))
   const cardWidth = info[0].size.width
   const format = info[0].pixelFormat
@@ -65,7 +65,7 @@ export async function joinChatSharePixels(parts: image.PixelMap[], dark: boolean
   const edgeRows = 2
   const cardHeight = info.reduce((total: number, item: image.ImageInfo) => total + item.size.height, 0) -
     (parts.length - 1) * edgeRows * 2
-  const margin = Math.round(CHAT_SHARE_OUTER_INSET * cardWidth / CHAT_SHARE_PANEL_WIDTH)
+  const margin = Math.round(CHAT_SHARE_OUTER_INSET * cardWidth / panelWidth)
   const radius = Math.min(margin, Math.floor(cardWidth / 2), Math.floor(cardHeight / 2))
   const width = cardWidth + 2 * margin
   const height = cardHeight + 2 * margin
@@ -98,6 +98,19 @@ export async function joinChatSharePixels(parts: image.PixelMap[], dark: boolean
       const cut = distance < radius ? Math.round(radius - Math.sqrt(radius * radius - (radius - distance) ** 2)) : 0
       const startByte = (margin + cardRow) * rowSize + (margin + cut) * 4
       output.set(bytes.subarray(stride * row + cut * 4, stride * row + (cardWidth - cut) * 4), startByte)
+      // Fractional VP widths can leave a transparent boundary column in native snapshots.
+      // Composite those edge pixels onto the card rather than exporting a black hairline.
+      const card = format === image.PixelMapFormat.BGRA_8888 ?
+        (dark ? [50, 34, 20] : [253, 253, 253]) : (dark ? [20, 34, 50] : [253, 253, 253])
+      for (const x of [cut, cut + 1, cardWidth - cut - 2, cardWidth - cut - 1]) {
+        const offset = (margin + cardRow) * rowSize + (margin + x) * 4
+        const alpha = output[offset + 3] / 255
+        if (alpha >= 1) continue
+        for (let channel = 0; channel < 3; channel++) {
+          output[offset + channel] = Math.min(255, output[offset + channel] + card[channel] * (1 - alpha))
+        }
+        output[offset + 3] = 255
+      }
       cardRow++
     }
   }

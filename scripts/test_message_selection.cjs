@@ -39,3 +39,6 @@ check([part(2, 0, 0, 'text', '后创建的段落'), part(0, 0, 0, 'text', '标�
   '标题\n\n代码第一行\n代码第二行\n\n后创建的段落', '后创建的段落\n标题\n代码第一行\n代码第二行');
 check([part(0, 0, 0, 'text', '重复'), part(1, 0, 0, 'text', '重复')], '重复', '重复');
 console.log('PASS native selection creation order, multiline blocks and duplicate-count guard');
+
+check([{...part(0, 0, 0, 'text', '由 $x^2$ 可知'), nativeText: '由 \uFFFC 可知'}], '由 $x^2$ 可知', '由  可知');
+check([{...part(0, 0, 0, 'text', '由 $x^2$ 可知'), nativeText: '由 \uFFFC 可知'}], '由 $x^2$ 可知', '由 \uFFFC 可知');
