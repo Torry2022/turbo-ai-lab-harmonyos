@@ -1,4 +1,8 @@
-export type ModelType = 'chat' | 'decision' | 'rerank' | 'embedding'
+import { CatalogModelType } from '../models/BuiltinModelDownloadTypes'
+
+export type ModelType = CatalogModelType
+
+export const MODEL_TYPE_ORDER: CatalogModelType[] = ['chat', 'decision', 'embedding', 'rerank']
 
 const MODEL_TYPE_SELECTOR_HEIGHT: number = 36
 
@@ -15,7 +19,7 @@ export struct ModelTypeSelector {
   }
 
   private indicatorOffset(): number {
-    const index = this.selected === 'decision' ? 1 : this.selected === 'embedding' ? 2 : this.selected === 'rerank' ? 3 : 0
+    const index = MODEL_TYPE_ORDER.indexOf(this.selected)
     return index * this.segmentWidth() + (this.segmentWidth() - this.indicatorWidth()) / 2
   }
 

@@ -1,3 +1,4 @@
+import { CatalogModelType } from '../models/BuiltinModelDownloadTypes'
 import { ModelLoadRecordLine } from './ModelLoadRecordLine'
 import { CLIENT_TTFT_METHOD } from '../utils/clientTtft'
 import { colorForAvailableMemory } from '../utils/runtimeStatColors'
@@ -25,7 +26,7 @@ import {
 } from '../models/ModelProfile'
 import { ChatViewModel, LoadedModelEntry } from '../state/ChatViewModel'
 import { ModelDragFrame, resolveModelDragPreview } from '../utils/modelDrag'
-import { ModelType, ModelTypeSelector } from './ModelTypeSelector'
+import { MODEL_TYPE_ORDER, ModelType, ModelTypeSelector } from './ModelTypeSelector'
 import { SortableModelList } from './SortableModelList'
 import { DOWNLOAD_TASK_BUTTON_MARGIN, DOWNLOAD_TASK_BUTTON_SIZE } from './DownloadTaskButton'
 
@@ -402,6 +403,24 @@ export struct ModelTab {
     })
   }
 
+  private selectModelCategory(type: CatalogModelType): void {
+    this.cancelModelDrag()
+    this.viewModel.updateModelPageCategory(type)
+  }
+
+  private swipeModelCategory(event: GestureEvent): void {
+    const distance = Math.abs(event.offsetX)
+    if (event.source === SourceType.Mouse || this.draggingModelId.length > 0 || this.specializedDragging ||
+      distance < 48 || distance < Math.abs(event.offsetY) * 1.35) {
+      return
+    }
+    const index = MODEL_TYPE_ORDER.indexOf(this.viewModel.modelPageCategory)
+    const next = index + (event.offsetX < 0 ? 1 : -1)
+    if (next >= 0 && next < MODEL_TYPE_ORDER.length) {
+      this.selectModelCategory(MODEL_TYPE_ORDER[next])
+    }
+  }
+
   @Builder
   private ModelListCard() {
     Column({ space: 10 }) {
@@ -420,10 +439,7 @@ export struct ModelTab {
         ModelTypeSelector({
           selected: this.viewModel.modelPageCategory,
           showReranker: true,
-          onChange: (type: ModelType): void => {
-            this.cancelModelDrag()
-            if (type === 'chat' || type === 'decision' || type === 'rerank' || type === 'embedding') this.viewModel.updateModelPageCategory(type)
-          }
+          onChange: (type: ModelType): void => this.selectModelCategory(type)
         })
         .width('100%')
         Text(this.viewModel.modelPageCategory === 'decision' ?
@@ -527,6 +543,8 @@ export struct ModelTab {
     .backgroundColor($r('app.color.card'))
     .borderRadius($r('app.float.card_radius'))
     .zIndex(this.draggingModelId.length > 0 ? 10 : 0)
+    .parallelGesture(PanGesture({ direction: PanDirection.Horizontal, distance: 16 })
+      .onActionEnd((event: GestureEvent) => this.swipeModelCategory(event)))
   }
 
   @Builder
