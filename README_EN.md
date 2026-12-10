@@ -52,6 +52,12 @@ The project can serve as a development and integration reference for local AI ap
 
 ## Recent Highlights
 
+### v2.6.2 — Inference timing and decision trial improvements
+
+- **Inference timing.** The speed test shows MNN decode speed, while chat shows the app’s output speed. Run details include time to first token (TTFT) and a timing breakdown.
+- **Decision trials.** Load the selected model from the trial dialog and continue with the form you already filled in.
+- **Model browsing.** Swipe across the model list to switch categories.
+
 ### v2.6.1 — Offline math typesetting and complete image sharing
 
 - **Offline math typesetting.** Bundled MathJax supports inline and display formulas and common AMS notation.
