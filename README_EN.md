@@ -54,47 +54,44 @@ The project can serve as a development and integration reference for local AI ap
 
 ### v2.6.1 — Offline math typesetting and complete image sharing
 
-- Bundled MathJax typesets inline and display formulas offline, including common AMS notation, fractions, roots, integrals, matrices and Chinese text within formulas.
-- Chat and share images use the same typesetter across lists, tables and reasoning content. Wide formulas scroll horizontally in chat; share images prefer mathematical line breaks and widen the canvas when necessary to preserve the full content.
-- Copied replies retain the LaTeX source. Unclosed formulas, unsupported commands and syntax errors remain visible as source.
+- **Offline math typesetting.** Bundled MathJax supports inline and display formulas and common AMS notation.
+- **Formulas in chat and share images.** Math renders in lists, tables and reasoning content. Shared images preserve wide formulas in full.
+- **Preserved formula source.** Copied replies retain the LaTeX source.
 
 ### v2.6.0 — Introducing Turbo AI Lab
 
-- Renamed the app to Turbo AI Lab and updated its icon. An in-place upgrade with the same bundle ID and signing identity preserves conversations, models and settings.
-- Fixed uncovered edges in the launch background and reduced banding in dark gradients.
-- Choose a download source when a model package offers alternatives. The selector stays hidden for packages with only one source.
-- Fixed system-bar and gesture-area insets on unfolded phones and aligned the model-status columns on the Monitor page.
-- Model state now refreshes after CLI commands, and memory readings in the loaded-model card update instead of remaining as placeholders.
+- **App rename.** Turbo AI Lab has a new icon and launch screen. An in-place upgrade with the same bundle ID and signing identity preserves conversations, models and settings.
+- **Download source selection.** Choose a source when a model package offers alternatives.
+- **Foldable layout.** Fixed page content overlapping system bars on unfolded phones.
 
 ### v2.5.1 — Model catalog refresh and chat layout fixes
 
-- Browse an updated bundled MNN catalog on first launch, even offline. The 26 newly listed packages include Chinese summaries.
-- Status labels move below the chat header when space runs out. Tap a truncated model name to show it in full.
-- The download dialog moves more smoothly to and from its floating button. The completion checkmark stays visible briefly.
+- **Model catalog refresh.** Browse an updated bundled MNN catalog on first launch, even offline.
+- **Chat message layout.** Answer status stays readable on narrow screens. Tap a truncated model name to see it in full.
 
 ### v2.5.0 — Offline import for all four model categories
 
-- Choose a category on the Models page to import a compatible folder or ZIP from the device. From a computer, the Turbo CLI can transfer and register a model directory on an offline device.
-- Decision import supports Laya FP16 and MNN packages using the H2O-Lightning v1.4.2 decision format. Embedding import accepts recognized MNN text encoder packages. Reranking import supports recognized official MNN Qwen3-Reranker packages.
+- **Offline model import.** Choose a category on the Models page to import a compatible folder or ZIP from the device. From a computer, the Turbo CLI can transfer and register a model directory on an offline device.
+- **Supported model packages.** Decision import supports Laya FP16 and MNN packages using the H2O-Lightning v1.4.2 decision format. Embedding import accepts recognized MNN text encoder packages. Reranking import supports recognized official MNN Qwen3-Reranker packages.
 
 ### v2.4.0 — Multi-turn context and conversations with multiple images
 
 - **Keep more context in long conversations.** The app budgets context by token count, reserves room for the reply, and keeps recent complete exchanges. See the active context window on the Models page and inspect what was used for the last reply.
 - **Send multiple images in one turn.** Compatible vision models receive images in selection order. Reopen a conversation to ask about a specific image. Both Chat Completions and Responses accept multiple images.
-- **Copy a readable run record.** Copy plain text with units from an answer's run details, or export a JSON file.
+- **Copy a readable run record.** Copy plain text from an answer's run details, or export a JSON file.
 
 ### v2.3.0 — Chat image sharing, trial history and Turbo CLI
 
 - **Control multiple devices from one computer.** Use the Turbo CLI over HDC to import chat models, load models, manage the API and run inference concurrently on multiple devices. Connect over USB or network debugging. USB works with offline devices.
 - **Share conversations as images.** Select one or more turns, preview a light or dark image, then save or share it. Wide tables scroll in chat and can be exported in sections. Python code blocks retain syntax highlighting in chat and shared images.
-- **Keep and compare model trials.** Browse past runs, filter by model and compare two records. Chat and trials use time to first meaningful model output for TTFT.
-- **Recover from model load failures.** Retry from the dialog, copy diagnostics or check an interrupted load after reopening the app. Thread controls for all four model types respect the device limit.
+- **Keep and compare model trials.** Browse past runs, filter by model and compare two records.
+- **Recover from model load failures.** Retry from the dialog, copy diagnostics or check an interrupted load after reopening the app.
 
 ### v2.2.0 — Manage downloads and try chat models
 
 - **Download tasks.** Check download progress from other tabs and resume unfinished downloads from the floating button after reopening the app.
-- **Chat model trials.** Run the currently loaded chat model with a fixed prompt from the Models page and see time to first output, generation speed, and the app’s peak sampled resident memory.
-- **Model Gallery.** Compare download sizes for H2O-Lightning-4B INT4 and INT8. The Models page and Model Gallery use the same category tabs.
+- **Chat model trials.** Run the currently loaded chat model with a fixed prompt from the Models page and see time to first output, generation speed, and the app’s peak memory use.
+- **Model Gallery.** Compare download sizes for H2O-Lightning-4B INT4 and INT8.
 
 ### v2.1.0 — On-device embeddings through the local API
 
@@ -107,10 +104,9 @@ The project can serve as a development and integration reference for local AI ap
 - **Conversation branches.** Create an independent conversation from an assistant answer, retain its history and return to the source conversation.
 - **Context management and inspection.** Inspect the messages included in each answer and why others were omitted. Use the model's declared context limit to trim older complete exchanges and reserve space for the reply.
 - **Multi-turn image conversations and API input.** Ask follow-up questions about the original image. The OpenAI-compatible conversation API accepts image inputs and remote image URLs.
-- **KV cache reuse and interrupted answers.** Reuse matching history in consecutive text conversations to reduce repeated prefill. Preserve generated text after stopping, timeout or output-limit termination for later questions.
-- **Run details and model management.** Inspect and export generation settings, model source, effective threads and timings for each answer version, and retrieve inference records through the runtime API. View loaded models, loading records and process memory, with individual release controls.
+- **KV cache and interrupted answers.** Text conversations can reuse the KV cache to speed up follow-ups. Keep generated text when a response stops, times out or reaches its output limit.
+- **Run details and model management.** View and export generation settings and timings for individual replies, or retrieve run records through the API. Check loaded models and memory use, and unload models individually.
 - **Downloads and resource optimization.** Resolve complete model revisions before downloading, improve file validation and failure messages, and resume interrupted downloads. Improve background task management on supported devices and reduce H2O-Lightning loading memory and storage requirements.
-- **Interface improvements.** Scroll truncated history titles on mouse hover, clarify model sources and disabled actions, and improve phone conversation headers and startup system-bar coverage.
 
 <details>
 <summary>View v1.22.0 and earlier releases</summary>
