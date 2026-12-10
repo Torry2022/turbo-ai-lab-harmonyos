@@ -102,8 +102,8 @@ export struct AppHeader {
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
 
+      if (this.showNewChat || this.actionLabel.length > 0) {
         Button(this.showNewChat ? '新对话' : this.actionLabel)
-          .visibility(this.showNewChat || this.actionLabel.length > 0 ? Visibility.Visible : Visibility.Hidden)
           .enabled(this.showNewChat ? this.newChatEnabled : this.actionEnabled)
           .height(40)
           .width(78)
@@ -121,6 +121,7 @@ export struct AppHeader {
             }
             this.onAction()
           })
+      }
     }
     .width('100%')
     .height(50)
