@@ -2,6 +2,8 @@
   "color": [
     { "name": "chat_title_background", "value": "#E606121F" },
     { "name": "history_background", "value": "#040E19" },
+    { "name": "history_pressed", "value": "#19232E" },
+    { "name": "history_selected_pressed", "value": "#27455A" },
     { "name": "chat_edit_primary_background", "value": "#EEF6FF" },
     { "name": "chat_edit_primary_text", "value": "#175D91" },
     { "name": "chat_edit_secondary_border", "value": "#ADD1EC" },

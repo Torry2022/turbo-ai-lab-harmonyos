@@ -12,6 +12,7 @@ export struct ChatHistoryPanel {
   onClose: () => void = () => {}
   @State private editingId: string = ''
   @State private titleInput: string = ''
+  @State private pressedConversationId: string = ''
   @State private hoveredId: string = ''
 
   private visibleItems(_renderVersion: number): ChatConversationSummary[] {
@@ -68,6 +69,14 @@ export struct ChatHistoryPanel {
     }).then((result) => {
       if (result.index === 1) this.viewModel.deleteConversation(item?.id)
     }).catch(() => {})
+  }
+
+  private conversationBackground(id: string): ResourceColor {
+    const selected = id === this.viewModel.activeConversationId
+    if (this.pressedConversationId === id) {
+      return selected ? $r('app.color.history_selected_pressed') : $r('app.color.history_pressed')
+    }
+    return selected ? $r('app.color.nav_selected_background') : Color.Transparent
   }
 
   build() {
@@ -164,7 +173,14 @@ export struct ChatHistoryPanel {
                           .width('100%').textAlign(TextAlign.Start)
                       }.width('100%').alignItems(HorizontalAlign.Start)
                     }.layoutWeight(1).padding(0).backgroundColor(Color.Transparent)
+                      .stateEffect(false).hoverEffect(HoverEffect.None)
                       .enabled(this.viewModel.canManageConversations())
+                      .onTouch((event: TouchEvent) => {
+                        if (event.type === TouchType.Down) this.pressedConversationId = item.id
+                        else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+                          this.pressedConversationId = ''
+                        }
+                      })
                       .onClick(() => this.openItem(item.id))
                     Button({ type: ButtonType.Normal }) {
                       Text('⋯').fontSize(21).fontColor($r('app.color.text_muted'))
@@ -176,8 +192,9 @@ export struct ChatHistoryPanel {
                         { value: '删除', action: () => this.confirmDelete(item) }
                       ])
                   }.width('100%').padding({ left: 8, right: 8, top: 9, bottom: 9 })
-                    .backgroundColor(item.id === this.viewModel.activeConversationId ? $r('app.color.nav_selected_background') : Color.Transparent)
-                    .borderRadius(8).hoverEffect(HoverEffect.Auto)
+                    .backgroundColor(this.conversationBackground(item.id))
+                    .borderRadius(8)
+                    .hoverEffect(HoverEffect.Auto)
                     .onHover((hover: boolean, event: HoverEvent) => {
                       this.hoveredId = hover && event.source === SourceType.Mouse ? item.id : ''
                     })
