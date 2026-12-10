@@ -8,28 +8,67 @@ const { spawnSync } = require('node:child_process');
 const source = fs.readFileSync(path.join(__dirname, '../entry/src/main/cpp/mnn_llm_runner.cpp'), 'utf8');
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'turbo-generation-result-'));
 const status = source.slice(source.indexOf('std::string MapStopReason('), source.indexOf('int TokenCount('));
-const helpers = source.slice(source.indexOf('int ResolveGeneratedTokens('), source.indexOf('} // namespace'));
+const helpers = source.slice(source.indexOf('int ResolveGeneratedTokens('), source.indexOf('// MNN reports sampled IDs')) +
+  source.slice(source.indexOf('void ApplyUserStop('), source.indexOf('} // namespace'));
+const timer = source.slice(source.indexOf('// MNN reports sampled IDs'), source.indexOf('void ApplyUserStop('));
+const runnerHeader = fs.readFileSync(path.join(__dirname, '../entry/src/main/cpp/mnn_llm_runner.h'), 'utf8');
+const timingType = runnerHeader.slice(runnerHeader.indexOf('    struct GenerationTiming {'),
+  runnerHeader.indexOf('    struct GenerationResult {'));
 const imageKey = source.slice(source.indexOf('std::string ImageKey('), source.indexOf('MultimodalPrompt MakeImagePrompt('));
 const imagePrompt = source.slice(source.indexOf('std::string ImagePromptForTurns('), source.indexOf('int ResolveGeneratedTokens('));
 const fixture = `
 #include <algorithm>
 #include <cassert>
+#include <chrono>
 #include <string>
 #include <vector>
 enum class LlmStatus { NORMAL_FINISHED, MAX_TOKENS_FINISHED, USER_CANCEL, TIMEOUT, INTERNAL_ERROR, RUNNING };
-struct Context { int prompt_len = 17; long long prefill_us = 12345; long long decode_us = 23456; long long vision_us = 0; LlmStatus status = LlmStatus::RUNNING; std::vector<int> output_tokens; };
+struct Context { int prompt_len = 17; long long prefill_us = 12345; long long decode_us = 23456; long long vision_us = 0; long long sample_us = 2000; LlmStatus status = LlmStatus::RUNNING; std::vector<int> output_tokens; };
 namespace MNN { namespace Transformer { using ChatMessages = std::vector<std::pair<std::string, std::string>>; } }
 struct Llm { std::string apply_chat_template(const MNN::Transformer::ChatMessages& turns) { std::string result; for (const auto& turn : turns) result += turn.first + ":" + turn.second + "|"; return result; } Context context; Context* getContext() { return &context; } bool is_stop(int token) { return token == 3; } };
 struct MnnLlmRunner {
   struct ChatTurn { std::string role; std::string content; size_t imageCount = 0; };
-  struct GenerationResult { std::string text; int generatedTokens = 0; int inputTokens = -1; bool generatedTokensEstimated = false; double prefillMs = -1; double decodeMs = -1; double visionMs = -1; std::string stopReason; };
+  ${timingType}
+  struct GenerationResult { std::string text; int generatedTokens = 0; int inputTokens = -1; bool generatedTokensEstimated = false; double prefillMs = -1; double decodeMs = -1; double visionMs = -1; std::string stopReason; GenerationTiming timing; };
 };
 int TokenCount(Llm*, const std::string& value) { return value.size(); }
 ${status}
 ${imageKey}
 ${imagePrompt}
 ${helpers}
+${timer}
+void (*testObserver)(void*, bool) = nullptr;
+void* testObserverData = nullptr;
+extern "C" void TurboMnnSetTokenObserver(void (*observer)(void*, bool), void* data) {
+  testObserver = observer;
+  testObserverData = data;
+}
 int main() {
+  Llm traced;
+  traced.context.status = LlmStatus::NORMAL_FINISHED;
+  traced.context.output_tokens = {1, 2, 3};
+  GenerationTimer trace(true);
+  trace.start();
+  testObserver(testObserverData, false);
+  testObserver(testObserverData, false);
+  trace.recordChunk(); // One text chunk can carry two sampled tokens.
+  testObserver(testObserverData, true);
+  trace.finish();
+  assert(testObserver == nullptr);
+  auto timed = BuildGenerationResult(&traced, "text", 8);
+  trace.attach(timed, &traced);
+  assert(timed.timing.tokenTimingComplete && timed.timing.observedTokens == 2 && timed.timing.terminalTokens == 1);
+  assert(timed.timing.tokenTimesMs.size() == 2 && timed.timing.chunkTimesMs.size() == 1);
+  assert(timed.timing.chunkTokenCounts[0] == 2 && timed.timing.samplingMs == 2);
+  assert(timed.timing.firstTokenMs <= timed.timing.lastTokenMs && timed.timing.lastTokenMs <= timed.timing.elapsedMs);
+  GenerationTimer partial(true);
+  partial.start();
+  testObserver(testObserverData, false);
+  partial.finish();
+  auto incomplete = BuildGenerationResult(&traced, "text", 8);
+  partial.attach(incomplete, &traced);
+  assert(!incomplete.timing.tokenTimingComplete && incomplete.timing.tokenTimesMs.empty());
+  assert(incomplete.timing.firstTokenMs < 0);
   const std::vector<MnnLlmRunner::ChatTurn> visualTurns = {
     {"system", "old-system"}, {"user", "old-question", true}, {"assistant", "old-answer"}, {"user", "  new-question\\n"}
   };

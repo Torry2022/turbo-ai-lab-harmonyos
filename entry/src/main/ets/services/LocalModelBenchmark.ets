@@ -1,3 +1,4 @@
+import { engineAverageTokenMs } from '../utils/generationTiming'
 import { common } from '@kit.AbilityKit'
 import preferences from '@ohos.data.preferences'
 import { ChatTurn, GenerationSettings } from '../models/ChatTypes'
@@ -14,13 +15,16 @@ interface LocalBenchmarkRun {
   inputTokens: number
   outputTokens: number
   firstOutputMs: number
+  requestTotalMs?: number
   prefillMs: number
   decodeMs: number
+  engineTokenMs?: number
 }
 
 export interface LocalBenchmarkResult {
   completedAt: number
   ttftMethod?: string
+  rateMethod?: string
   threads: number
   peakRssBytes: number
   runs: LocalBenchmarkRun[]
@@ -52,9 +56,15 @@ export function benchmarkTime(values: number[]): string {
   return `${benchmarkMedian(values).toFixed(0)} ms`
 }
 
+function runRate(run: LocalBenchmarkRun, method?: string): number {
+  if (method === 'engine_token_ready_v1') {
+    return run.engineTokenMs !== undefined && run.engineTokenMs > 0 ? 1000 / run.engineTokenMs : 0
+  }
+  return run.decodeMs > 0 ? run.outputTokens * 1000 / run.decodeMs : 0
+}
+
 export function benchmarkRate(result: LocalBenchmarkResult): string {
-  const rates = result.runs.filter(run => run.decodeMs > 0)
-    .map(run => run.outputTokens * 1000 / run.decodeMs)
+  const rates = result.runs.map(run => runRate(run, result.rateMethod)).filter(rate => rate > 0)
   return rates.length === 0 ? '未取得' : `${benchmarkMedian(rates).toFixed(1)} tok/s`
 }
 
@@ -70,11 +80,11 @@ export interface TrialComparison {
 
 function trialMeasurements(result: LocalBenchmarkResult, metric: TrialComparisonMetric): number[] {
   if (metric === 'memory') {
-    const mb = result.peakRssBytes / 1048576
-    return mb > 0 ? [Math.round(mb)] : []
+    const mib = result.peakRssBytes / 1048576
+    return mib > 0 ? [Math.round(mib)] : []
   }
   return result.runs.map(run => {
-    if (metric === 'rate') return Math.round(run.outputTokens * 10000 / run.decodeMs) / 10
+    if (metric === 'rate') return Math.round(runRate(run, result.rateMethod) * 10) / 10
     if (metric === 'prefill') return Math.round(run.prefillMs)
     if (metric === 'decode') return Math.round(run.decodeMs)
     return Math.round(run.firstOutputMs)
@@ -94,6 +104,7 @@ export function compareTrialMetric(first: LocalBenchmarkRecord, second: LocalBen
   if (metric === 'memory' || comparison.first === undefined || comparison.second === undefined ||
     comparison.first === comparison.second || firstValues.length !== LOCAL_BENCHMARK_RUNS ||
     secondValues.length !== LOCAL_BENCHMARK_RUNS) return comparison
+  if (metric === 'rate' && first.result.rateMethod !== second.result.rateMethod) return comparison
   if (metric === 'firstOutput' && first.result.ttftMethod !== second.result.ttftMethod) return comparison
 
   if (metric !== 'firstOutput') {
@@ -115,7 +126,7 @@ export function compareTrialMetric(first: LocalBenchmarkRecord, second: LocalBen
 
 export function benchmarkMemory(result: LocalBenchmarkResult): string {
   const bytes = result.peakRssBytes
-  return bytes > 0 ? `${(bytes / 1048576).toFixed(0)} MB` : '未取得'
+  return bytes > 0 ? `${(bytes / 1048576).toFixed(0)} MiB` : '未取得'
 }
 
 export class LocalModelBenchmark {
@@ -177,7 +188,7 @@ export class LocalModelBenchmark {
       let peakRssBytes = 0
       for (let index = 0; index <= LOCAL_BENCHMARK_RUNS; index++) {
         if (canceled()) return undefined
-        reportProgress(index === 0 ? '正在预热' : `正在试跑 ${index}/${LOCAL_BENCHMARK_RUNS}`)
+        reportProgress(index === 0 ? '正在预热' : `正在测速 ${index}/${LOCAL_BENCHMARK_RUNS}`)
         const firstModelOutput = new FirstModelOutput()
         const sampleRss = async (): Promise<void> => {
           try { peakRssBytes = Math.max(peakRssBytes, (await this.stats.readSample()).rssBytes) } catch (_) {}
@@ -188,24 +199,26 @@ export class LocalModelBenchmark {
           const result = await native.generateText(prompt, LOCAL_BENCHMARK_OUTPUT_LIMIT, settings, (chunk: string) => {
             firstModelOutput.observe(chunk, stripLeadingSeparator)
           }, request)
+          const requestTotalMs = monotonicNowMs() - startedAt
           const firstOutputMs = firstModelOutput.elapsed(startedAt)
           if (canceled()) return undefined
           const timing = result.nativeTiming
           if ((result.stopReason !== 'eos' && result.stopReason !== 'max_tokens') ||
             result.inputTokens === undefined || result.generatedTokens <= 0 || timing === undefined || firstOutputMs === undefined) {
-            throw new Error('试跑未取得完整结果')
+            throw new Error('测速未取得完整结果')
           }
           if (index > 0) {
             await sampleRss()
             runs.push({ inputTokens: result.inputTokens, outputTokens: result.generatedTokens,
-              firstOutputMs, prefillMs: timing.prefillMs, decodeMs: timing.decodeMs })
+              firstOutputMs, requestTotalMs, prefillMs: timing.prefillMs, decodeMs: timing.decodeMs,
+              engineTokenMs: engineAverageTokenMs(result.engineTiming) })
           }
         } finally {
           if (timer >= 0) clearInterval(timer)
         }
       }
       if (canceled()) return undefined
-      return { completedAt: Date.now(), ttftMethod: CLIENT_TTFT_METHOD, threads, peakRssBytes, runs }
+      return { completedAt: Date.now(), ttftMethod: CLIENT_TTFT_METHOD, rateMethod: 'engine_token_ready_v1', threads, peakRssBytes, runs }
     } finally {
       request.release()
     }

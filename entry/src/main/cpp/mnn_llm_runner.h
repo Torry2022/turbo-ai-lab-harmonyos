@@ -18,6 +18,7 @@ public:
     struct SamplingConfig {
         std::string kvCacheScope; // Only the foreground conversation opts into prefix reuse.
         int thinkingMode = -1; // -1 preserves the model default; 0/1 overrides this request.
+        bool performanceTrace = false;
         int maxNewTokens = 256;
         double temperature = 0.6;
         double topP = 0.9;
@@ -40,6 +41,20 @@ public:
         int height = 0;
     };
 
+    struct GenerationTiming {
+        double elapsedMs = -1;
+        double firstTokenMs = -1;
+        double lastTokenMs = -1;
+        double samplingMs = -1;
+        int observedTokens = 0;
+        int terminalTokens = 0;
+        bool tokenTimingComplete = false;
+        bool traceTruncated = false;
+        std::vector<double> tokenTimesMs;
+        std::vector<double> chunkTimesMs;
+        std::vector<int> chunkTokenCounts;
+    };
+
     struct GenerationResult {
         std::string text;
         int generatedTokens = 0;
@@ -50,6 +65,7 @@ public:
         double decodeMs = -1;
         double visionMs = -1;
         std::string stopReason = "unknown";
+        GenerationTiming timing;
     };
 
     struct PreparedChatInput {

@@ -638,7 +638,7 @@ The app uses **MNN model directory** format. Built-in models are downloaded from
 
 ## Inference Backend and Performance
 
-On the Models page, run a trial from the Currently Loaded card to test the current chat model with a fixed prompt. Open Trial History at the top of the model list. Records appear newest first and can be filtered by model. Open a single run or choose Compare to select two runs. Changing the filter keeps your selections. The details show the actual thread and token counts, TTFT, prefill time, generation rate, and peak sampled app memory.
+On the Models page, select Inference Benchmark from the Currently Loaded card to test the current chat model with a fixed prompt. Open Benchmark Records at the top of the model list. Records appear newest first and can be filtered by model. Open a single run or choose Compare to select two runs. Changing the filter keeps your selections. The summary shows TTFT, decode speed (tok/s), and peak sampled app RSS (MiB). Details include per-run request latency, prefill and decode times, actual CPU threads, and token counts.
 
 If a model fails to load, you can retry or copy diagnostics from the dialog. If the app exits during loading, reopen it and select the affected model on the Models page to see the interrupted attempt.
 
@@ -646,7 +646,7 @@ The current version runs local inference with the **MNN CPU backend**. GPU / NPU
 
 To build MNN yourself, use the pinned commit above with the repository's [PowerShell](scripts/build_mnn_ohos.ps1) or [Shell](scripts/build_mnn_ohos.sh) build script. Specify the source directory with the `-MnnRoot` parameter or the `MNN_ROOT` environment variable, respectively. Build version and patch details are recorded in `BUILD_INFO.json`.
 
-On-device LLM decoding includes token-by-token serial stages, and actual throughput can also be limited by memory bandwidth, cache contention, and system thermal control. TTFT uses a monotonic clock and stops when the app receives the first model text, including reasoning. Chat timing starts before input preparation. Model trials start timing at each generation call. TPOT and tokens/s use the interval from the first output callback to completion and the native output-token count. When token counts are estimated by re-tokenizing the output, the count and derived rates are marked as approximate. Evaluate these metrics together with app CPU, app memory, and device temperature.
+On-device LLM decoding includes token-by-token serial stages, and actual throughput can also be limited by memory bandwidth, cache contention, and system thermal control. TTFT uses a monotonic clock and stops when the app receives the first model text, including reasoning. Chat timing starts before input preparation. The model benchmark starts timing at each generation call and shows TTFT, MNN decode speed (tok/s), and sampled app RSS peak (MiB). Its details include per-run request latency, prefill and decode times, and actual CPU threads. Chat output speed uses the interval from the first meaningful text to request completion. Exports include the app-observed TPOT estimate in ms/token. Re-tokenized output counts and their derived rates are marked as approximate. App CPU, resident memory, and battery temperature provide context for these numbers. The [inference timing guide](docs/inference-performance.md) describes the measurement boundaries and the API timing script.
 
 ## Architecture
 

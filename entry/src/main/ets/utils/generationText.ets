@@ -88,10 +88,11 @@ export function calculatePerfMetrics(
 
 export function formatPerfMetrics(metrics: PerfMetrics): string {
   const approximate = metrics.tokensEstimated ? '约 ' : ''
-  const ttft = metrics.ttftMethod === CLIENT_TTFT_METHOD && metrics.ttft !== undefined ?
-    `TTFT ${Math.round(metrics.ttft)}ms · ` : ''
-  return `${ttft}${approximate}${metrics.tpot}ms/tok · ` +
-    `${approximate}${metrics.tokensPerSec} tok/s · ${approximate}${metrics.tokens} tokens`
+  const first = metrics.ttftMethod === CLIENT_TTFT_METHOD && metrics.ttft !== undefined ?
+    'TTFT ' + Math.round(metrics.ttft) + ' ms' : ''
+  const speed = metrics.tokensPerSec === undefined || metrics.tokensPerSec <= 0 ? '' :
+    approximate + metrics.tokensPerSec + ' tok/s'
+  return [first, speed, approximate + metrics.tokens + ' tokens'].filter((value: string) => value.length > 0).join('，')
 }
 
 function stripLeadingAssistantSeparator(text: string): string {

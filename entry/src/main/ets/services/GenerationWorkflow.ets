@@ -1,3 +1,4 @@
+import { GenerationOutputTiming } from '../utils/generationTiming'
 import { FirstModelOutput, monotonicNowMs } from '../utils/clientTtft'
 import { captureGenerationConfiguration } from '../utils/generationSnapshot'
 import {
@@ -72,24 +73,27 @@ export class GenerationWorkflow {
       temperature: request.settings.temperature, topP: request.settings.topP, topK: request.settings.topK,
       repetitionPenalty: request.settings.repetitionPenalty, frequencyPenalty: request.settings.frequencyPenalty,
       presencePenalty: request.settings.presencePenalty, penaltyWindow: request.settings.penaltyWindow,
-      thinkingEnabled: request.settings.thinkingEnabled, kvCacheScope: request.settings.kvCacheScope
+      thinkingEnabled: request.settings.thinkingEnabled, kvCacheScope: request.settings.kvCacheScope,
+      performanceTrace: request.settings.performanceTrace
     }
     const maxNewTokens = request.maxNewTokens
     const configuration = captureGenerationConfiguration(maxNewTokens, settings, request.modelIdentity,
       request.environment, request.requestedAt ?? Date.now())
     const clientTtftStartedAt = request.clientTtftStartedAt ?? monotonicNowMs()
     const firstModelOutput = new FirstModelOutput()
+    const outputTiming = new GenerationOutputTiming(clientTtftStartedAt, settings.performanceTrace)
+    let nativeSubmittedAt: number | undefined
     let firstChunkAt = 0
     let streamedText = ''
     let streamFinished = false
-    const onChunk = (chunk: string): void => {
+    const onChunk = (chunk: string, dispatchDelayMs?: number): void => {
       if (streamFinished) {
         return
       }
-      if (firstChunkAt <= 0) {
-        firstChunkAt = Date.now()
-      }
-      firstModelOutput.observe(chunk, request.stripLeadingAssistantSeparator)
+      const receivedAt = monotonicNowMs()
+      if (firstChunkAt <= 0) firstChunkAt = receivedAt
+      firstModelOutput.observe(chunk, request.stripLeadingAssistantSeparator, receivedAt)
+      outputTiming.observe(chunk, receivedAt, dispatchDelayMs)
       streamedText += chunk
       const displayText = sanitizeStreamingAssistantText(
         applyAssistantOutputPrefix(streamedText, request.assistantOutputPrefix),
@@ -114,6 +118,7 @@ export class GenerationWorkflow {
           }
         } else {
           callbacks.onStatus('等待视觉模型...')
+          nativeSubmittedAt = monotonicNowMs()
           result = await this.nativeService.generateImage(
             request.turns,
             payload,
@@ -124,9 +129,11 @@ export class GenerationWorkflow {
           )
         }
       } else if (request.preparedPrompt !== undefined) {
+        nativeSubmittedAt = monotonicNowMs()
         result = await this.nativeService.generateRawPrompt(request.preparedPrompt, maxNewTokens,
           '', settings, onChunk, request.execution)
       } else {
+        nativeSubmittedAt = monotonicNowMs()
         result = await this.nativeService.generateText(
           request.turns,
           maxNewTokens,
@@ -140,6 +147,7 @@ export class GenerationWorkflow {
       streamFinished = true
     }
 
+    const generationFinishedAt = monotonicNowMs()
     const answer = finalAssistantAnswer(
       result,
       request.assistantOutputPrefix,
@@ -148,11 +156,13 @@ export class GenerationWorkflow {
     const includeInContext = shouldIncludeAssistantInContext(answer, result)
     const perfMetrics = calculatePerfMetrics(
       firstChunkAt,
-      Date.now(),
+      generationFinishedAt,
       result.generatedTokens,
       result.generatedTokensEstimated ?? false,
       firstModelOutput.elapsed(clientTtftStartedAt)
     )
+    outputTiming.apply(perfMetrics, result, generationFinishedAt,
+      nativeSubmittedAt === undefined ? undefined : nativeSubmittedAt - clientTtftStartedAt)
     configuration.finishedAt = Date.now()
     perfMetrics.configuration = configuration
     perfMetrics.inputTokens = result.inputTokens

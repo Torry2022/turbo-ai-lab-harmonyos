@@ -7,7 +7,7 @@ export function captureGenerationConfiguration(maxNewTokens: number, settings: G
     settings: { temperature: settings.temperature, topP: settings.topP, topK: settings.topK,
       repetitionPenalty: settings.repetitionPenalty, frequencyPenalty: settings.frequencyPenalty,
       presencePenalty: settings.presencePenalty, penaltyWindow: settings.penaltyWindow,
-      thinkingEnabled: settings.thinkingEnabled },
+      thinkingEnabled: settings.thinkingEnabled, performanceTrace: settings.performanceTrace },
     model: model === undefined ? undefined : { id: model.id, name: model.name,
         sourceRepository: model.sourceRepository, sourceRevision: model.sourceRevision,
       requestedThreads: model.requestedThreads, actualThreads: model.actualThreads,

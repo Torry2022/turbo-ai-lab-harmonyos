@@ -21,7 +21,7 @@ export default function generationMetricsTest(): void {
     it('labelsEstimatedCountsAndDerivedRatesWithoutChangingMeasuredWait', 0, () => {
       const metrics = calculatePerfMetrics(1500, 2500, 6, true, 500)
       expect(metrics.tokensEstimated).assertTrue()
-      expect(formatPerfMetrics(metrics)).assertEqual('TTFT 500ms · 约 200ms/tok · 约 5 tok/s · 约 6 tokens')
+      expect(formatPerfMetrics(metrics)).assertEqual('TTFT 500 ms，约 5 tok/s，约 6 tokens')
       expect(formatGenerationStatus('正文', true, {
         text: '正文', generatedTokens: 6, generatedTokensEstimated: true, stopReason: 'eos'
       })).assertContain('约 6 tokens')
@@ -29,9 +29,9 @@ export default function generationMetricsTest(): void {
 
     it('formatsMeasuredClientTtftAndSkipsUnmarkedValues', 0, () => {
       expect(formatPerfMetrics(calculatePerfMetrics(1500, 2500, 6, false, 500)))
-        .assertEqual('TTFT 500ms · 200ms/tok · 5 tok/s · 6 tokens')
+        .assertEqual('TTFT 500 ms，5 tok/s，6 tokens')
       expect(formatPerfMetrics({ ttft: 500, tpot: 200, tokensPerSec: 5, tokens: 6 }))
-        .assertEqual('200ms/tok · 5 tok/s · 6 tokens')
+        .assertEqual('5 tok/s，6 tokens')
     })
 
     it('recordsOnlyModelContentAndKeepsTheFirstArrival', 0, () => {

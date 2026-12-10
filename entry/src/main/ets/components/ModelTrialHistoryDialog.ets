@@ -188,7 +188,7 @@ export struct ModelTrialHistoryDialog {
 
   private longestDuration(result: LocalBenchmarkResult): number {
     return Math.max(1, ...result.runs.map(run => Math.max(
-      result.ttftMethod === CLIENT_TTFT_METHOD ? run.firstOutputMs : 0, run.prefillMs, run.decodeMs)))
+      result.ttftMethod === CLIENT_TTFT_METHOD ? run.firstOutputMs : 0, run.prefillMs, run.decodeMs, run.requestTotalMs ?? 0)))
   }
 
   @Builder
@@ -233,13 +233,13 @@ export struct ModelTrialHistoryDialog {
     Column({ space: 16 }) {
       Row() { this.RecordHeading(record) }.width('100%')
       Row({ space: 14 }) {
-        this.SummaryValue('生成速度', benchmarkRate(result), 23)
+        this.SummaryValue('解码速度', benchmarkRate(result), 23)
         Divider().vertical(true).height(44).color($r('app.color.divider'))
         Column({ space: 9 }) {
           if (result.ttftMethod === CLIENT_TTFT_METHOD) {
             this.SecondaryResult('首字时延', benchmarkTime(result.runs.map(run => run.firstOutputMs)))
           }
-          this.SecondaryResult('内存峰值', benchmarkMemory(result))
+          this.SecondaryResult('应用内存峰值', benchmarkMemory(result))
         }.layoutWeight(1.22)
       }.width('100%').padding(14).alignItems(VerticalAlign.Center)
         .backgroundColor($r('app.color.list_background')).borderRadius($r('app.float.card_radius'))
@@ -247,13 +247,16 @@ export struct ModelTrialHistoryDialog {
         Row() {
           Text('三轮耗时').fontSize(15).fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.text_title')).layoutWeight(1)
-          Text('统一刻度（ms）').fontSize(11).fontColor($r('app.color.text_muted'))
+          Text('耗时单位为 ms').fontSize(11).fontColor($r('app.color.text_muted'))
         }.width('100%')
         if (result.ttftMethod === CLIENT_TTFT_METHOD) {
           this.DurationGroup('首字时延', result.runs.map(run => run.firstOutputMs), this.longestDuration(result))
         }
-        this.DurationGroup('预填充', result.runs.map(run => run.prefillMs), this.longestDuration(result))
-        this.DurationGroup('解码', result.runs.map(run => run.decodeMs), this.longestDuration(result))
+        if (result.runs.every(run => run.requestTotalMs !== undefined)) {
+          this.DurationGroup('请求总耗时', result.runs.map(run => run.requestTotalMs ?? 0), this.longestDuration(result))
+        }
+        this.DurationGroup('预填充耗时', result.runs.map(run => run.prefillMs), this.longestDuration(result))
+        this.DurationGroup('解码耗时', result.runs.map(run => run.decodeMs), this.longestDuration(result))
       }.width('100%')
       Column({ space: 10 }) {
         Divider().color($r('app.color.divider'))
@@ -335,8 +338,8 @@ export struct ModelTrialHistoryDialog {
       if (first.result.ttftMethod === CLIENT_TTFT_METHOD && second.result.ttftMethod === CLIENT_TTFT_METHOD) {
         this.ComparisonMetric('首字时延', 'ms', compareTrialMetric(first, second, 'firstOutput'))
       }
-      this.ComparisonMetric('生成速度', 'tok/s', compareTrialMetric(first, second, 'rate'))
-      this.ComparisonMetric('应用内存峰值', 'MB', compareTrialMetric(first, second, 'memory'))
+      this.ComparisonMetric('解码速度', 'tok/s', compareTrialMetric(first, second, 'rate'))
+      this.ComparisonMetric('应用内存峰值', 'MiB', compareTrialMetric(first, second, 'memory'))
       this.ComparisonMetric('预填充耗时', 'ms', compareTrialMetric(first, second, 'prefill'))
       this.ComparisonMetric('解码耗时', 'ms', compareTrialMetric(first, second, 'decode'))
     }.width('100%').padding({ left: 2, right: 2, bottom: 8 }).alignItems(HorizontalAlign.Start)
@@ -351,7 +354,7 @@ export struct ModelTrialHistoryDialog {
         .onClick(() => this.onClose())
       Column({ space: 10 }) {
         Row({ space: 4 }) {
-          Text(this.view === 'detail' ? '试跑详情' : this.view === 'compare' ? '试跑对照' : '试跑记录')
+          Text(this.view === 'detail' ? '测速详情' : this.view === 'compare' ? '测速对照' : '测速记录')
             .fontSize(20).fontWeight(FontWeight.Bold)
             .fontColor($r('app.color.text_title')).layoutWeight(1)
           if (this.view === 'detail' || this.view === 'compare') {
@@ -366,13 +369,13 @@ export struct ModelTrialHistoryDialog {
           Button({ type: ButtonType.Normal }) {
             Image($r('app.media.model_market_close_icon')).width(24).height(24)
           }.width(40).height(40).backgroundColor(Color.Transparent)
-            .accessibilityText('关闭试跑记录').onClick(() => this.onClose())
+            .accessibilityText('关闭测速记录').onClick(() => this.onClose())
         }.width('100%').height(40)
         if (this.viewModel.modelTrialHistoryLoading || this.viewModel.modelTrialHistoryMessage.length > 0 ||
           this.viewModel.modelTrialHistory.length === 0) {
           Column() {
             Text(this.viewModel.modelTrialHistoryLoading ? '正在读取记录' :
-              (this.viewModel.modelTrialHistoryMessage || '完成一次试跑后，可在这里查看结果。'))
+              (this.viewModel.modelTrialHistoryMessage || '完成一次测速后，可在这里查看结果。'))
               .fontSize(14).lineHeight(21).fontColor($r('app.color.text_muted')).textAlign(TextAlign.Center)
           }.layoutWeight(1).width('100%').justifyContent(FlexAlign.Center)
         } else {

@@ -19,6 +19,10 @@
     {
       "file": "patches/0008-refresh-generation-sampler.patch",
       "sha256": "4f02614c11aed31b04f24b1c6f5f2c2ef3e1d2c5bd9129a70915f8e5f663b422"
+    },
+    {
+      "file": "patches/0010-generation-token-observer.patch",
+      "sha256": "480e1e69ab0b09f7681b9119a4e9d7db57164939f88c86f67f8a77d245785f8b"
     }
   ],
   "version": "3.6.1-dev+f0b6105c",
@@ -40,5 +44,5 @@
     "imageCodecs": true,
     "opencl": false
   },
-  "libMnnSha256": "7b2d3473c5452ccf99ede46d8690c4499d9f640d2ac0918de80f3f54b34cf37c"
+  "libMnnSha256": "640f7ac1d76bd67091381e46322cdadad8056f94cac548a4ada223a550569c2c"
 }

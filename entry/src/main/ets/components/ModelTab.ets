@@ -410,7 +410,7 @@ export struct ModelTab {
           Text('模型列表').fontSize(16).fontWeight(FontWeight.Bold)
             .fontColor($r('app.color.text_title')).layoutWeight(1)
           if (this.viewModel.modelPageCategory === 'chat') {
-            Button('试跑记录', { type: ButtonType.Normal })
+            Button('测速记录', { type: ButtonType.Normal })
               .fontSize(13).fontColor($r('app.color.link')).backgroundColor(Color.Transparent)
               .height(28).padding({ left: 8, right: 8 }).hoverEffect(HoverEffect.Auto)
               .onClick(() => this.onTrialHistory())
@@ -1262,7 +1262,7 @@ export struct ModelTab {
   private LocalBenchmarkResults(result: LocalBenchmarkResult) {
     Column({ space: 8 }) {
       Row({ space: 8 }) {
-        Text('上次试跑').fontSize(12).fontWeight(FontWeight.Medium)
+        Text('上次测速').fontSize(12).fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_secondary')).layoutWeight(1)
         Text(benchmarkDate(result.completedAt)).fontSize(11).fontColor($r('app.color.text_muted')).maxLines(1)
         this.CapabilityTag(`${result.threads} 线程`, $r('app.color.text_secondary'), $r('app.color.control_track'))
@@ -1271,8 +1271,8 @@ export struct ModelTab {
         this.ModelSummaryMetric('首字时延', result.ttftMethod === CLIENT_TTFT_METHOD ?
           benchmarkTime(result.runs.map(run => run.firstOutputMs)) : '—',
           $r('app.color.text_title'))
-        this.ModelSummaryMetric('生成速度', benchmarkRate(result), $r('app.color.text_title'))
-        this.ModelSummaryMetric('内存峰值', benchmarkMemory(result), $r('app.color.text_title'))
+        this.ModelSummaryMetric('解码速度', benchmarkRate(result), $r('app.color.text_title'))
+        this.ModelSummaryMetric('应用内存峰值', benchmarkMemory(result), $r('app.color.text_title'))
       }.width('100%').alignItems(VerticalAlign.Top)
     }.width('100%')
   }
@@ -1284,7 +1284,7 @@ export struct ModelTab {
       Row({ space: 12 }) {
         Column({ space: 3 }) {
           Text(this.viewModel.localBenchmarkMessage ||
-            `固定提示词，预热 1 次，试跑 ${LOCAL_BENCHMARK_RUNS} 次`)
+            `固定提示词，预热 1 次，测速 ${LOCAL_BENCHMARK_RUNS} 次`)
             .fontSize(11).lineHeight(15).height(15).maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .fontColor(this.viewModel.localBenchmarkMessage.length > 0 ?
@@ -1295,10 +1295,10 @@ export struct ModelTab {
             .fontColor($r('app.color.text_muted')).width('100%')
         }.layoutWeight(1)
         if (this.viewModel.localBenchmarkRunning) {
-          Button('停止试跑', { type: ButtonType.Normal }).attributeModifier(new CompactActionStyle())
+          Button('停止测速', { type: ButtonType.Normal }).attributeModifier(new CompactActionStyle())
             .onClick(() => this.viewModel.stopLocalBenchmark())
         } else {
-          Button(this.viewModel.localBenchmarkResult === undefined ? '开始试跑' : '再次试跑', { type: ButtonType.Normal })
+          Button(this.viewModel.localBenchmarkResult === undefined ? '开始测速' : '再次测速', { type: ButtonType.Normal })
             .attributeModifier(new CompactActionStyle())
             .enabled(this.viewModel.canReleaseLoadedModels())
             .onClick(() => { this.viewModel.startLocalBenchmark() })
@@ -1330,7 +1330,7 @@ export struct ModelTab {
               this.CapabilityTag(entry.category, $r('app.color.tag_blue_text'), $r('app.color.tag_blue_background'))
             }.alignItems(HorizontalAlign.Start).layoutWeight(1)
             if (entry.type === 'chat' && this.viewModel.modelPageCategory === 'chat') {
-              Button(this.viewModel.showLocalBenchmark() ? '收起试跑' : '试跑模型', { type: ButtonType.Normal })
+              Button(this.viewModel.showLocalBenchmark() ? '收起测速' : '推理测速', { type: ButtonType.Normal })
                 .attributeModifier(new CompactActionStyle())
                 .enabled(!this.viewModel.localBenchmarkRunning)
                 .onClick(() => {

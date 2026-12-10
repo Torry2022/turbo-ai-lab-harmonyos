@@ -1,0 +1,42 @@
+diff --git a/transformers/llm/engine/src/speculative_decoding/generate.cpp b/transformers/llm/engine/src/speculative_decoding/generate.cpp
+index c8f841957..90e32818c 100644
+--- a/transformers/llm/engine/src/speculative_decoding/generate.cpp
++++ b/transformers/llm/engine/src/speculative_decoding/generate.cpp
+@@ -6,6 +6,7 @@
+
+ #include "generate.hpp"
+ #include <MNN/AutoTime.hpp>
++#include <MNN/MNNDefine.h>
+ #include "llm/llm.hpp"
+ #include "../llmconfig.hpp"
+ #include "../kvmeta.hpp"
+@@ -13,6 +14,18 @@
+
+ using namespace MNN::Express;
+
++namespace {
++using TurboTokenObserver = void (*)(void*, bool);
++thread_local TurboTokenObserver turboTokenObserver = nullptr;
++thread_local void* turboTokenObserverData = nullptr;
++}
++
++// Generation and callbacks run synchronously on the invoking native worker.
++extern "C" MNN_PUBLIC void TurboMnnSetTokenObserver(TurboTokenObserver observer, void* data) {
++    turboTokenObserver = observer;
++    turboTokenObserverData = data;
++}
++
+ namespace MNN {
+ namespace Transformer {
+
+@@ -76,7 +89,9 @@ void ArGeneration::generate(GenerationParams& param) {
+             mContext->output_tokens.push_back(mContext->current_token);
+         }
+         mLlm->updateContext(0, 1);
+-        if (mLlm->is_stop(mContext->current_token)) {
++        const bool terminal = mLlm->is_stop(mContext->current_token);
++        if (turboTokenObserver != nullptr) turboTokenObserver(turboTokenObserverData, terminal);
++        if (terminal) {
+             if (nullptr != mContext->os) {
+                 *mContext->os << mContext->end_with << std::flush;
+             }

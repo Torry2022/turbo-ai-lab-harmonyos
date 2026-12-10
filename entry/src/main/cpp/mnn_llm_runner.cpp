@@ -1,4 +1,5 @@
 #include "mnn_llm_runner.h"
+#include <chrono>
 #include "generation_stream.h"
 #include "mnn_cpu_capacity.h"
 
@@ -301,6 +302,83 @@ MnnLlmRunner::GenerationResult BuildGenerationResult(
     return result;
 }
 
+// MNN reports sampled IDs before text decoding, including sampled stop tokens.
+extern "C" void TurboMnnSetTokenObserver(void (*observer)(void*, bool), void* data);
+
+class GenerationTimer {
+public:
+    explicit GenerationTimer(bool trace) : trace_(trace) {}
+
+    ~GenerationTimer() {
+        if (active_) TurboMnnSetTokenObserver(nullptr, nullptr);
+    }
+
+    void start() {
+        start_ = Clock::now();
+        active_ = true;
+        TurboMnnSetTokenObserver([](void* data, bool terminal) {
+            static_cast<GenerationTimer*>(data)->recordToken(terminal);
+        }, this);
+    }
+
+    void recordChunk() {
+        if (!trace_ || !active_) return;
+        if (timing_.chunkTimesMs.size() == maxEvents) {
+            timing_.traceTruncated = true;
+            return;
+        }
+        timing_.chunkTimesMs.push_back(elapsed());
+        timing_.chunkTokenCounts.push_back(timing_.observedTokens);
+    }
+
+    void finish() {
+        timing_.elapsedMs = elapsed();
+        active_ = false;
+        TurboMnnSetTokenObserver(nullptr, nullptr);
+    }
+
+    void attach(MnnLlmRunner::GenerationResult& result, Llm* llm) {
+        const auto* context = llm->getContext();
+        const int reportedTokens = context == nullptr ? -1 : static_cast<int>(context->output_tokens.size());
+        timing_.tokenTimingComplete = timing_.observedTokens > 0 &&
+            timing_.observedTokens + timing_.terminalTokens == reportedTokens &&
+            timing_.observedTokens == result.generatedTokens && !result.generatedTokensEstimated;
+        if (!timing_.tokenTimingComplete) {
+            timing_.firstTokenMs = -1;
+            timing_.lastTokenMs = -1;
+            timing_.tokenTimesMs.clear();
+        }
+        if (context != nullptr) timing_.samplingMs = context->sample_us / 1000.0;
+        result.timing = std::move(timing_);
+    }
+
+private:
+    using Clock = std::chrono::steady_clock;
+    static constexpr size_t maxEvents = 32768;
+
+    double elapsed() const {
+        return std::chrono::duration<double, std::milli>(Clock::now() - start_).count();
+    }
+
+    void recordToken(bool terminal) {
+        if (terminal) {
+            ++timing_.terminalTokens;
+            return;
+        }
+        const double time = elapsed();
+        if (timing_.observedTokens++ == 0) timing_.firstTokenMs = time;
+        timing_.lastTokenMs = time;
+        if (!trace_) return;
+        if (timing_.tokenTimesMs.size() < maxEvents) timing_.tokenTimesMs.push_back(time);
+        else timing_.traceTruncated = true;
+    }
+
+    bool trace_;
+    bool active_ = false;
+    Clock::time_point start_;
+    MnnLlmRunner::GenerationTiming timing_;
+};
+
 void ApplyUserStop(MnnLlmRunner::GenerationResult& result, bool stopped) {
     if (stopped) {
         result.stopReason = "user_stop";
@@ -463,11 +541,17 @@ MnnLlmRunner::GenerationResult MnnLlmRunner::generateStreaming(
     stopRequested_.store(false);
     kvCacheScope_.clear();
     ResetForGeneration(llm_.get());
-    ChunkStreamBuffer buffer(onChunk, [this]() {
+    GenerationTimer timer(sampling.performanceTrace);
+    ChunkStreamBuffer buffer([&](const std::string& chunk) {
+        if (!onChunk) return;
+        timer.recordChunk();
+        onChunk(chunk);
+    }, [this]() {
         return CancelGenerationIfRequested(llm_.get(), stopRequested_);
     }, TemplatedOutputPrefix(llm_.get(), prompt));
     std::ostream output(&buffer);
     output.exceptions(std::ios::badbit | std::ios::failbit);
+    timer.start();
     try {
         llm_->response(prompt, &output, "", sampling.maxNewTokens);
         output.flush();
@@ -477,8 +561,10 @@ MnnLlmRunner::GenerationResult MnnLlmRunner::generateStreaming(
             return {};
         }
     }
+    timer.finish();
     const std::string rawOutput = buffer.output();
     GenerationResult result = BuildGenerationResult(llm_.get(), rawOutput, sampling.maxNewTokens);
+    timer.attach(result, llm_.get());
     const bool stopped = stopRequested_.load();
     ApplyUserStop(result, stopped);
     stopRequested_.store(false);
@@ -543,11 +629,17 @@ MnnLlmRunner::GenerationResult MnnLlmRunner::generateRawPromptStreaming(
     if (reused == 0) ResetForGeneration(llm_.get());
     const std::vector<int> delta(inputIds.begin() + reused, inputIds.end());
 
-    ChunkStreamBuffer buffer(onChunk, [this]() {
+    GenerationTimer timer(sampling.performanceTrace);
+    ChunkStreamBuffer buffer([&](const std::string& chunk) {
+        if (!onChunk) return;
+        timer.recordChunk();
+        onChunk(chunk);
+    }, [this]() {
         return CancelGenerationIfRequested(llm_.get(), stopRequested_);
     }, AssistantOutputPrefix(prompt));
     std::ostream output(&buffer);
     output.exceptions(std::ios::badbit | std::ios::failbit);
+    timer.start();
     try {
         llm_->response(delta, &output, "", sampling.maxNewTokens);
         output.flush();
@@ -557,8 +649,10 @@ MnnLlmRunner::GenerationResult MnnLlmRunner::generateRawPromptStreaming(
             return {};
         }
     }
+    timer.finish();
     const std::string rawOutput = buffer.output();
     GenerationResult result = BuildGenerationResult(llm_.get(), rawOutput, sampling.maxNewTokens);
+    timer.attach(result, llm_.get());
     const bool stopped = stopRequested_.load();
     result.inputTokens = static_cast<int>(inputIds.size());
     result.reusedInputTokens = static_cast<int>(reused);
@@ -624,7 +718,12 @@ MnnLlmRunner::GenerationResult MnnLlmRunner::generateChatStreaming(
 
     ScopedThinkingTemplate thinkingTemplate(llm_.get(), cancellation != nullptr ? 0 : sampling.thinkingMode);
     stopRequested_.store(false);
-    ChunkStreamBuffer buffer(onChunk, [this, cancellation]() {
+    GenerationTimer timer(sampling.performanceTrace);
+    ChunkStreamBuffer buffer([&](const std::string& chunk) {
+        if (!onChunk) return;
+        timer.recordChunk();
+        onChunk(chunk);
+    }, [this, cancellation]() {
         if (cancellation != nullptr && cancellation->load()) stopRequested_.store(true);
         return CancelGenerationIfRequested(llm_.get(), stopRequested_);
     }, AssistantOutputPrefix(llm_->apply_chat_template(chatMessages)));
@@ -632,6 +731,7 @@ MnnLlmRunner::GenerationResult MnnLlmRunner::generateChatStreaming(
     output.exceptions(std::ios::badbit | std::ios::failbit);
     kvCacheScope_.clear();
     ResetForGeneration(llm_.get());
+    timer.start();
     try {
         if (cancellation == nullptr) {
             llm_->response(chatMessages, &output, "", sampling.maxNewTokens);
@@ -663,8 +763,10 @@ MnnLlmRunner::GenerationResult MnnLlmRunner::generateChatStreaming(
             return {};
         }
     }
+    timer.finish();
     const std::string rawOutput = buffer.output();
     GenerationResult result = BuildGenerationResult(llm_.get(), rawOutput, sampling.maxNewTokens);
+    timer.attach(result, llm_.get());
     const bool stopped = stopRequested_.load() || (cancellation != nullptr && cancellation->load());
     ApplyUserStop(result, stopped);
     stopRequested_.store(false);
@@ -722,7 +824,12 @@ MnnLlmRunner::GenerationResult MnnLlmRunner::generateImageChatStreaming(
     preparedImages_.clear();
 
     stopRequested_.store(false);
-    ChunkStreamBuffer buffer(onChunk, [this]() {
+    GenerationTimer timer(sampling.performanceTrace);
+    ChunkStreamBuffer buffer([&](const std::string& chunk) {
+        if (!onChunk) return;
+        timer.recordChunk();
+        onChunk(chunk);
+    }, [this]() {
         return CancelGenerationIfRequested(llm_.get(), stopRequested_);
     }, AssistantOutputPrefix(imagePrompt));
     std::ostream output(&buffer);
@@ -735,6 +842,7 @@ MnnLlmRunner::GenerationResult MnnLlmRunner::generateImageChatStreaming(
     }
     const auto* contextBefore = llm_->getContext();
     const auto visionUsBefore = contextBefore == nullptr ? 0 : contextBefore->vision_us;
+    timer.start();
     try {
         // The full conversation is already templated. Encoding directly avoids
         // wrapping it in another user turn through response(MultimodalPrompt).
@@ -759,8 +867,10 @@ MnnLlmRunner::GenerationResult MnnLlmRunner::generateImageChatStreaming(
         error = "MNN vision encoder did not run. Rebuild libMNN.so with LLM_SUPPORT_VISION=ON and MNN_BUILD_OPENCV=ON.";
         return {};
     }
+    timer.finish();
     const std::string rawOutput = buffer.output();
     GenerationResult result = BuildGenerationResult(llm_.get(), rawOutput, sampling.maxNewTokens);
+    timer.attach(result, llm_.get());
     ApplyUserStop(result, stopped);
     stopRequested_.store(false);
     return result;

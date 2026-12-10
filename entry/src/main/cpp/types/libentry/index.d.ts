@@ -8,7 +8,22 @@ export interface ChatTurn {
 
 export type GenerationStopReason = 'eos' | 'max_tokens' | 'user_stop' | 'timeout' | 'internal_error' | 'unknown';
 
+export interface EngineGenerationTiming {
+  elapsedMs: number
+  firstTokenMs?: number
+  lastTokenMs?: number
+  samplingMs?: number
+  observedTokens: number
+  terminalTokens: number
+  tokenTimingComplete: boolean
+  traceTruncated: boolean
+  tokenTimesMs?: number[]
+  chunkTimesMs?: number[]
+  chunkTokenCounts?: number[]
+}
+
 export interface GenerationResult {
+  engineTiming?: EngineGenerationTiming
   text: string;
   generatedTokens: number;
   inputTokens?: number;
@@ -25,6 +40,7 @@ export interface NativeGenerationTiming {
 }
 
 export interface GenerationSettings {
+  performanceTrace?: boolean
   kvCacheScope?: string;
   thinkingEnabled?: boolean;
   temperature: number;
@@ -54,20 +70,20 @@ export const generateStream: (
   prompt: string,
   maxNewTokens: number,
   settings: GenerationSettings,
-  onChunk: (chunk: string) => void
+  onChunk: (chunk: string, dispatchDelayMs?: number) => void
 ) => Promise<GenerationResult>;
 export const generateRawPromptStream: (
   prompt: string,
   maxNewTokens: number,
   endWith: string,
   settings: GenerationSettings,
-  onChunk: (chunk: string) => void
+  onChunk: (chunk: string, dispatchDelayMs?: number) => void
 ) => Promise<GenerationResult>;
 export const generateChatStream: (
   messages: ChatTurn[],
   maxNewTokens: number,
   settings: GenerationSettings,
-  onChunk: (chunk: string) => void,
+  onChunk: (chunk: string, dispatchDelayMs?: number) => void,
   backgroundTitle?: boolean
 ) => Promise<GenerationResult>;
 export const cancelTitleGeneration: () => void;
@@ -77,7 +93,7 @@ export const generateImageChatStream: (
   images: ImagePayload[],
   maxNewTokens: number,
   settings: GenerationSettings,
-  onChunk: (chunk: string) => void
+  onChunk: (chunk: string, dispatchDelayMs?: number) => void
 ) => Promise<GenerationResult>;
 export const stopGeneration: () => void;
 export const reset: () => void;

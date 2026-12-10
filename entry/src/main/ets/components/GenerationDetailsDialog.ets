@@ -39,7 +39,7 @@ export struct GenerationDetailsDialog {
                 .textAlign(TextAlign.End).constraintSize({ maxWidth: '65%' })
             }.width('100%')
           }, (row: RunDetailRow) => row.label)
-          Text('首字时延计至应用收到模型输出，思考内容计入。推理阶段耗时可能重叠。')
+          Text('首字时延计至应用收到首段有效文本，思考内容计入。推理阶段耗时可能重叠。')
             .fontSize(12).lineHeight(18).fontColor($r('app.color.text_muted')).width('100%')
         }.width('100%').padding({ right: 12 })
       }.width('100%').align(Alignment.TopStart)

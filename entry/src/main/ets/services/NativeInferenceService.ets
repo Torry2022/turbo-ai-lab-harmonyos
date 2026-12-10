@@ -148,7 +148,7 @@ export class NativeInferenceService {
     turns: ChatTurn[],
     maxNewTokens: number,
     settings: GenerationSettings,
-    onChunk: (chunk: string) => void,
+    onChunk: (chunk: string, dispatchDelayMs?: number) => void,
     request?: ChatRequestExecution
   ): Promise<GenerationResult> {
     return this.generateForeground((): Promise<GenerationResult> =>
@@ -160,7 +160,7 @@ export class NativeInferenceService {
     maxNewTokens: number,
     endWith: string,
     settings: GenerationSettings,
-    onChunk: (chunk: string) => void,
+    onChunk: (chunk: string, dispatchDelayMs?: number) => void,
     request?: ChatRequestExecution
   ): Promise<GenerationResult> {
     return this.generateForeground((): Promise<GenerationResult> =>
@@ -172,7 +172,7 @@ export class NativeInferenceService {
     image: ImagePayload | ImagePayload[],
     maxNewTokens: number,
     settings: GenerationSettings,
-    onChunk: (chunk: string) => void,
+    onChunk: (chunk: string, dispatchDelayMs?: number) => void,
     request?: ChatRequestExecution
   ): Promise<GenerationResult> {
     return this.generateForeground((): Promise<GenerationResult> => entry.generateImageChatStream(

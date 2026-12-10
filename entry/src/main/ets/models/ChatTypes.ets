@@ -48,11 +48,25 @@ export interface ChatAnswerVersion {
   perfMetrics?: PerfMetrics
 }
 
+export interface GenerationOutputMetrics {
+  method: string
+  totalMs: number
+  preparationMs?: number
+  completionTailMs?: number
+  engine?: EngineGenerationTiming
+  traceTruncated: boolean
+  receivedChunkTimesMs?: number[]
+  dispatchDelaysMs?: number[]
+  serverChunkTimesMs?: number[]
+  responseId?: string
+}
+
 export interface PerfMetrics {
+  outputTiming?: GenerationOutputMetrics
   ttft?: number
   ttftMethod?: string
-  tpot: number
-  tokensPerSec: number
+  tpot?: number
+  tokensPerSec?: number
   tokens: number
   tokensEstimated?: boolean
   inputTokens?: number
@@ -139,7 +153,22 @@ export interface ImagePayload {
 
 export type GenerationStopReason = 'eos' | 'max_tokens' | 'user_stop' | 'timeout' | 'internal_error' | 'unknown'
 
+export interface EngineGenerationTiming {
+  elapsedMs: number
+  firstTokenMs?: number
+  lastTokenMs?: number
+  samplingMs?: number
+  observedTokens: number
+  terminalTokens: number
+  tokenTimingComplete: boolean
+  traceTruncated: boolean
+  tokenTimesMs?: number[]
+  chunkTimesMs?: number[]
+  chunkTokenCounts?: number[]
+}
+
 export interface GenerationResult {
+  engineTiming?: EngineGenerationTiming
   text: string
   generatedTokens: number
   inputTokens?: number
@@ -150,6 +179,7 @@ export interface GenerationResult {
 }
 
 export interface GenerationSettings {
+  performanceTrace?: boolean
   kvCacheScope?: string
   thinkingEnabled?: boolean
   temperature: number

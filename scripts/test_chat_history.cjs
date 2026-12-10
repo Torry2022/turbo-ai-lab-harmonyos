@@ -1989,10 +1989,10 @@ add('run copy and export retain saved settings while excluding conversation cont
   const lines = copied.split('\n');
   assert.equal(lines[0], '运行记录');
   assert.ok(lines.includes('首字时延（TTFT）：12 ms'));
-  assert.ok(lines.includes('生成速度：500 tok/s'));
+  assert.ok(lines.includes('App 输出速度：500 tok/s'));
   assert.ok(lines.includes('实际线程：6'));
   assert.ok(lines.includes('Temperature：0.3'));
-  assert.equal(generationDetailsText({modelName:'old-model'}).includes('生成速度'), false);
+  assert.equal(generationDetailsText({modelName:'old-model'}).includes('App 输出速度'), false);
   const old = generationDetailRows({modelName:'old-model'});
   assert.equal(old.find(row => row.label === '模型').value, 'old-model');
   assert.equal(old.find(row => row.label === '生成配置').value, '此条历史回答未保存');

@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cmath>
+#include <chrono>
 #include <exception>
 #include <unistd.h>
 #include <string>
@@ -25,8 +26,11 @@ MnnLlmRunner g_runner;
 std::mutex g_titleMutex;
 std::shared_ptr<std::atomic_bool> g_titleCancellation;
 
+using StreamClock = std::chrono::steady_clock;
+
 struct StreamChunk {
     std::string value;
+    StreamClock::time_point enqueuedAt;
 };
 
 struct StreamWork {
@@ -239,6 +243,10 @@ MnnLlmRunner::SamplingConfig ReadSamplingConfig(
         napi_typeof(env, cacheScope, &cacheScopeType) == napi_ok && cacheScopeType == napi_string) {
         sampling.kvCacheScope = ReadString(env, cacheScope);
     }
+    napi_value trace = nullptr;
+    if (napi_get_named_property(env, args[settingsIndex], "performanceTrace", &trace) == napi_ok) {
+        napi_get_value_bool(env, trace, &sampling.performanceTrace);
+    }
     return sampling;
 }
 
@@ -282,6 +290,45 @@ napi_value MakeGenerationResult(napi_env env, const MnnLlmRunner::GenerationResu
         napi_create_double(env, value.visionMs, &vision);
         napi_set_named_property(env, timing, "visionMs", vision);
         napi_set_named_property(env, result, "nativeTiming", timing);
+    }
+
+    if (value.timing.elapsedMs >= 0) {
+        napi_value timing = nullptr;
+        napi_create_object(env, &timing);
+        const auto number = [&](const char* name, double value) {
+            if (value < 0) return;
+            napi_value field = nullptr;
+            napi_create_double(env, value, &field);
+            napi_set_named_property(env, timing, name, field);
+        };
+        const auto flag = [&](const char* name, bool value) {
+            napi_value field = nullptr;
+            napi_get_boolean(env, value, &field);
+            napi_set_named_property(env, timing, name, field);
+        };
+        const auto array = [&](const char* name, const auto& values) {
+            if (values.empty()) return;
+            napi_value list = nullptr;
+            napi_create_array_with_length(env, values.size(), &list);
+            for (uint32_t i = 0; i < values.size(); ++i) {
+                napi_value field = nullptr;
+                napi_create_double(env, values[i], &field);
+                napi_set_element(env, list, i, field);
+            }
+            napi_set_named_property(env, timing, name, list);
+        };
+        number("elapsedMs", value.timing.elapsedMs);
+        number("firstTokenMs", value.timing.firstTokenMs);
+        number("lastTokenMs", value.timing.lastTokenMs);
+        number("samplingMs", value.timing.samplingMs);
+        number("observedTokens", value.timing.observedTokens);
+        number("terminalTokens", value.timing.terminalTokens);
+        flag("tokenTimingComplete", value.timing.tokenTimingComplete);
+        flag("traceTruncated", value.timing.traceTruncated);
+        array("tokenTimesMs", value.timing.tokenTimesMs);
+        array("chunkTimesMs", value.timing.chunkTimesMs);
+        array("chunkTokenCounts", value.timing.chunkTokenCounts);
+        napi_set_named_property(env, result, "engineTiming", timing);
     }
 
     napi_value stopReason = MakeString(env, value.stopReason);
@@ -655,11 +702,17 @@ void CallStreamChunk(napi_env env, napi_value jsCallback, void*, void* data) {
     napi_value global = nullptr;
     napi_get_global(env, &global);
 
-    napi_value argv[1] = {nullptr};
+    napi_value argv[2] = {nullptr};
     napi_create_string_utf8(env, chunk->value.c_str(), chunk->value.size(), &argv[0]);
 
+    size_t argc = 1;
+    if (chunk->enqueuedAt != StreamClock::time_point{}) {
+        const double delay = std::chrono::duration<double, std::milli>(StreamClock::now() - chunk->enqueuedAt).count();
+        napi_create_double(env, delay, &argv[1]);
+        argc = 2;
+    }
     napi_value result = nullptr;
-    napi_call_function(env, global, jsCallback, 1, argv, &result);
+    napi_call_function(env, global, jsCallback, argc, argv, &result);
 }
 
 napi_value GenerateStream(napi_env env, napi_callback_info info) {
@@ -726,8 +779,11 @@ napi_value GenerateStream(napi_env env, napi_callback_info info) {
                     if (chunk.empty()) {
                         return;
                     }
-                    auto* streamChunk = new StreamChunk{chunk};
-                    napi_call_threadsafe_function(work->callback, streamChunk, napi_tsfn_nonblocking);
+                    auto* streamChunk = new StreamChunk{chunk,
+                        work->sampling.performanceTrace ? StreamClock::now() : StreamClock::time_point{}};
+                    if (napi_call_threadsafe_function(work->callback, streamChunk, napi_tsfn_nonblocking) != napi_ok) {
+                        delete streamChunk;
+                    }
                 },
                 work->error);
         },
@@ -823,8 +879,11 @@ napi_value GenerateRawPromptStream(napi_env env, napi_callback_info info) {
                     if (chunk.empty()) {
                         return;
                     }
-                    auto* streamChunk = new StreamChunk{chunk};
-                    napi_call_threadsafe_function(work->callback, streamChunk, napi_tsfn_nonblocking);
+                    auto* streamChunk = new StreamChunk{chunk,
+                        work->sampling.performanceTrace ? StreamClock::now() : StreamClock::time_point{}};
+                    if (napi_call_threadsafe_function(work->callback, streamChunk, napi_tsfn_nonblocking) != napi_ok) {
+                        delete streamChunk;
+                    }
                 },
                 work->error);
         },
@@ -927,8 +986,11 @@ napi_value GenerateChatStream(napi_env env, napi_callback_info info) {
                     if (chunk.empty()) {
                         return;
                     }
-                    auto* streamChunk = new StreamChunk{chunk};
-                    napi_call_threadsafe_function(work->callback, streamChunk, napi_tsfn_nonblocking);
+                    auto* streamChunk = new StreamChunk{chunk,
+                        work->sampling.performanceTrace ? StreamClock::now() : StreamClock::time_point{}};
+                    if (napi_call_threadsafe_function(work->callback, streamChunk, napi_tsfn_nonblocking) != napi_ok) {
+                        delete streamChunk;
+                    }
                 },
                 work->error, work->titleCancellation.get());
         },
@@ -1025,8 +1087,11 @@ napi_value GenerateImageChatStream(napi_env env, napi_callback_info info) {
                     if (chunk.empty()) {
                         return;
                     }
-                    auto* streamChunk = new StreamChunk{chunk};
-                    napi_call_threadsafe_function(work->callback, streamChunk, napi_tsfn_nonblocking);
+                    auto* streamChunk = new StreamChunk{chunk,
+                        work->sampling.performanceTrace ? StreamClock::now() : StreamClock::time_point{}};
+                    if (napi_call_threadsafe_function(work->callback, streamChunk, napi_tsfn_nonblocking) != napi_ok) {
+                        delete streamChunk;
+                    }
                 },
                 work->error);
         },

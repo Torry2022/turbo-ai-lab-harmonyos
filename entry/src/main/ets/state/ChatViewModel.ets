@@ -1,3 +1,4 @@
+import { GenerationOutputTiming } from '../utils/generationTiming'
 import { EmbeddingResult } from 'libentry.so'
 import { FirstModelOutput, monotonicNowMs } from '../utils/clientTtft'
 import { EmbeddingService } from '../services/EmbeddingService'
@@ -3035,7 +3036,7 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
         return record
       })
     } catch (_) {
-      this.modelTrialHistoryMessage = '暂时无法读取试跑记录，请重新打开。'
+      this.modelTrialHistoryMessage = '暂时无法读取测速记录，请重新打开。'
     } finally {
       this.modelTrialHistoryLoading = false
       this.notify()
@@ -3076,7 +3077,7 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
     this.localBenchmarkCanceled = false
     this.localBenchmarkRunning = true
     this.busy = true
-    this.localBenchmarkMessage = '正在准备试跑'
+    this.localBenchmarkMessage = '正在准备测速'
     this.notify()
     let measured = false
     try {
@@ -3093,10 +3094,10 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
       }
     } catch (_) {
       if (!this.localBenchmarkCanceled) {
-        this.localBenchmarkMessage = measured ? '试跑结果未能保存' : '试跑未完成，请重试'
+        this.localBenchmarkMessage = measured ? '测速结果未能保存' : '测速未完成，请重试'
       }
     } finally {
-      if (this.localBenchmarkCanceled) this.localBenchmarkMessage = '试跑已停止'
+      if (this.localBenchmarkCanceled) this.localBenchmarkMessage = '测速已停止'
       this.localBenchmarkRunning = false
       this.busy = false
       this.notify()
@@ -3106,7 +3107,7 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
   stopLocalBenchmark(): void {
     if (!this.localBenchmarkRunning || this.localBenchmarkCanceled) return
     this.localBenchmarkCanceled = true
-    this.localBenchmarkMessage = '正在停止试跑'
+    this.localBenchmarkMessage = '正在停止测速'
     this.nativeService.stopGeneration()
     this.notify()
   }
@@ -4072,7 +4073,7 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
   }
 
   private async generateApiInput(request: ApiGenerationRequest,
-    onChunk: (chunk: string) => void): Promise<GenerationResult> {
+    onChunk: (chunk: string, dispatchDelayMs?: number) => void): Promise<GenerationResult> {
     const execution = await this.nativeService.beginChatRequest()
     try {
       const images: string[] = request.turns.flatMap((turn: ChatTurn) => chatImageUris(turn))
@@ -4097,7 +4098,7 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
 
   private runApiGeneration(
     request: ApiGenerationRequest,
-    onChunk: (chunk: string) => void
+    onChunk: (chunk: string, dispatchDelayMs?: number) => void
   ): Promise<GenerationResult> {
     if (this.modelScanning) {
       return Promise.reject(new Error('正在扫描模型目录，请稍候'))
@@ -4123,6 +4124,7 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
     const clientTtftStartedAt = monotonicNowMs()
     const firstModelOutput = new FirstModelOutput()
     let firstChunkAt = 0
+    const outputTiming = new GenerationOutputTiming(clientTtftStartedAt, capturedRequest.settings.performanceTrace)
     this.busy = true
     this.generating = true
     this.generationStopping = false
@@ -4134,10 +4136,12 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
     let streamedChars = 0
     let completed = false
     return this.generateApiInput(capturedRequest,
-      (chunk: string) => {
+      (chunk: string, dispatchDelayMs?: number) => {
         if (completed) return
-        if (firstChunkAt === 0) firstChunkAt = Date.now()
-        firstModelOutput.observe(chunk, this.shouldStripLeadingAssistantSeparator())
+        const receivedAt = monotonicNowMs()
+        if (firstChunkAt === 0) firstChunkAt = receivedAt
+        firstModelOutput.observe(chunk, this.shouldStripLeadingAssistantSeparator(), receivedAt)
+        outputTiming.observe(chunk, receivedAt, dispatchDelayMs)
         streamedChars += chunk.length
         onChunk(chunk)
         if (this.appForeground) {
@@ -4148,8 +4152,14 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
       }
     ).then((result: GenerationResult) => {
       const finishedAt = Date.now()
-      const metrics = calculatePerfMetrics(firstChunkAt, finishedAt,
+      const finishedMonotonicAt = monotonicNowMs()
+      const metrics = calculatePerfMetrics(firstChunkAt, finishedMonotonicAt,
         result.generatedTokens, result.generatedTokensEstimated ?? false, firstModelOutput.elapsed(clientTtftStartedAt))
+      outputTiming.apply(metrics, result, finishedMonotonicAt)
+      if (metrics.outputTiming && request.streamTiming) {
+        metrics.outputTiming.responseId = request.streamTiming.responseId
+        metrics.outputTiming.serverChunkTimesMs = request.streamTiming.chunkTimesMs
+      }
       configuration.finishedAt = finishedAt
       metrics.configuration = configuration
       metrics.inputTokens = result.inputTokens

@@ -1,3 +1,4 @@
+import { monotonicNowMs } from '../utils/clientTtft'
 import { EmbeddingRequest, EmbeddingResponse, EmbeddingObject, embeddingInputs } from '../utils/embeddings'
 import { EmbeddingResult } from 'libentry.so'
 import { decisionProbabilities, DecisionOutput } from '../utils/decisionOutput'
@@ -65,7 +66,14 @@ interface ApiRuntimeResponse extends ApiRuntimeSnapshot {
   service: ApiRuntimeService
 }
 
+interface ApiStreamTiming {
+  responseId: string
+  startedAt: number
+  chunkTimesMs: number[]
+}
+
 export interface ApiGenerationRequest {
+  streamTiming?: ApiStreamTiming
   turns: ChatTurn[]
   maxNewTokens: number
   settings: GenerationSettings
@@ -406,6 +414,7 @@ class HttpConnectionState {
   handled: boolean = false
   closed: boolean = false
   receivedBytes: number = 0
+  streamTiming?: ApiStreamTiming
   private pending: string[] = []
   private pendingBytes: number = 0
   private sending: boolean = false
@@ -758,11 +767,11 @@ export class OpenAiApiServer {
       return
     }
     if (request.method === 'POST' && request.path === '/v1/chat/completions') {
-      this.handleChatCompletions(state, request.body)
+      this.handleChatCompletions(state, request.body, request.headers?.get('x-turbo-performance-trace') === '1')
       return
     }
     if (request.method === 'POST' && request.path === '/v1/responses') {
-      this.handleResponses(state, request.body)
+      this.handleResponses(state, request.body, request.headers?.get('x-turbo-performance-trace') === '1')
       return
     }
     if (request.method === 'POST' && request.path === '/v1/decisions') {
@@ -917,7 +926,7 @@ export class OpenAiApiServer {
     })
   }
 
-  private handleChatCompletions(state: HttpConnectionState, bodyText: string): void {
+  private handleChatCompletions(state: HttpConnectionState, bodyText: string, trace: boolean): void {
     try {
       const value = JSON.parse(bodyText.replace(/^\uFEFF/, '')) as Object
       validateApiGenerationOptions(value, false)
@@ -929,6 +938,7 @@ export class OpenAiApiServer {
         body.temperature,
         body.top_p
       )
+      request.settings.performanceTrace = trace && body.stream === true
       this.runGeneration(state, body.model ?? '', body.stream === true, false, request,
         body.stream_options?.include_usage === true)
     } catch (err) {
@@ -937,7 +947,7 @@ export class OpenAiApiServer {
     }
   }
 
-  private handleResponses(state: HttpConnectionState, bodyText: string): void {
+  private handleResponses(state: HttpConnectionState, bodyText: string, trace: boolean): void {
     try {
       const value = JSON.parse(bodyText.replace(/^\uFEFF/, '')) as Object
       validateApiGenerationOptions(value, true)
@@ -949,6 +959,7 @@ export class OpenAiApiServer {
         body.temperature,
         body.top_p
       )
+      request.settings.performanceTrace = trace && body.stream === true
       this.runGeneration(state, body.model ?? '', body.stream === true, true, request)
     } catch (err) {
       this.callbacks.onLog('ERROR', `400 POST /v1/responses · ${errorMessage(err)}`)
@@ -1063,6 +1074,10 @@ export class OpenAiApiServer {
     const responseId = `resp_${created}_${state.connection.clientId}`
     const reasoningId = `rs_${created}_${state.connection.clientId}`
     const messageId = `msg_${created}_${state.connection.clientId}`
+    if (request.settings.performanceTrace) {
+      state.streamTiming = { responseId, startedAt: monotonicNowMs(), chunkTimesMs: [] }
+      request.streamTiming = state.streamTiming
+    }
     const filter = new ApiReasoningStreamFilter()
     const responsesContext: ResponsesStreamContext = {
       responseId,
@@ -1233,6 +1248,7 @@ export class OpenAiApiServer {
       choices: [choice]
     }
     if (includeUsage) payload.usage = null
+    if (output.answer.trim().length > 0 || output.reasoning.trim().length > 0) this.recordStreamTiming(state)
     state.send(`data: ${JSON.stringify(payload)}\n\n`)
   }
 
@@ -1422,7 +1438,17 @@ export class OpenAiApiServer {
     state.closeAfterSend()
   }
 
+  private recordStreamTiming(state: HttpConnectionState): void {
+    const timing = state.streamTiming
+    if (!state.closed && timing && timing.chunkTimesMs.length < 32768) {
+      timing.chunkTimesMs.push(monotonicNowMs() - timing.startedAt)
+    }
+  }
+
   private sendResponseEvent(state: HttpConnectionState, eventName: string, payload: Object): void {
+    if (eventName === 'response.output_text.delta' || eventName === 'response.reasoning_text.delta') {
+      if ((payload as ResponseTextDeltaEvent).delta.trim().length > 0) this.recordStreamTiming(state)
+    }
     state.send(`event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`)
   }
 
@@ -1921,7 +1947,7 @@ function httpHeaders(statusCode: number, contentType: string, includeLength: boo
     `Content-Type: ${contentType}\r\n` +
     'Cache-Control: no-cache\r\n' +
     'Access-Control-Allow-Origin: *\r\n' +
-    'Access-Control-Allow-Headers: Authorization, Content-Type\r\n' +
+    'Access-Control-Allow-Headers: Authorization, Content-Type, X-Turbo-Performance-Trace\r\n' +
     'Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n' +
     'Connection: close\r\n'
   if (includeLength) {
