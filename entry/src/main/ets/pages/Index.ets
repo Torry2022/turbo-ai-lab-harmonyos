@@ -100,6 +100,7 @@ struct Index {
   @State private bottomInset: number = 0
   @State private keyboardVisible: boolean = false
   @State private shareKeyboardTop: number = -1
+  @State private decisionKeyboardTop: number = -1
   @State private chatInputExpanded: boolean = false
   @State private chatComposerHeight: number = 64
   @State private phoneHistoryOpen: boolean = false
@@ -114,12 +115,17 @@ struct Index {
 
   private updateKeyboardVisibility(visible: boolean, info: window.KeyboardInfo): void {
     const sharing = this.shareReplyId > 0
-    const keyboardTop = sharing && visible && info.endRect.height > 0 ?
+    const decision = this.focusScope === 'decision-dialog'
+    const keyboardTop = (sharing || decision) && visible && info.endRect.height > 0 ?
       this.getUIContext().px2vp(info.endRect.top - (this.mainWindow?.getWindowProperties().windowRect.top ?? 0)) : -1
-    if (sharing ? this.shareKeyboardTop === keyboardTop : this.keyboardVisible === visible) return
+    if (sharing ? this.shareKeyboardTop === keyboardTop :
+      this.keyboardVisible === visible && (!decision || this.decisionKeyboardTop === keyboardTop)) return
     const update = (): void => {
       if (sharing) this.shareKeyboardTop = keyboardTop
-      else this.keyboardVisible = visible
+      else {
+        this.keyboardVisible = visible
+        if (decision) this.decisionKeyboardTop = keyboardTop
+      }
     }
     const config = info.config
     if (!info.animated || config === undefined) {
@@ -149,6 +155,10 @@ struct Index {
 
   onBackPress(): boolean {
     if (this.dialogExitBlocking || this.downloadTaskMotionActive) return true
+    if (this.keyboardVisible && (this.focusScope === 'market-dialog' || this.focusScope === 'decision-dialog')) {
+      this.getUIContext().getFocusController().clearFocus()
+      return true
+    }
     if (this.shownContext !== undefined) {
       this.shownContext = undefined
       return true
@@ -374,6 +384,12 @@ struct Index {
   private updateModalFocus(force: boolean = false): void {
     const id = this.modalFocusId()
     if (!force && this.focusScope === id) return
+    if (this.focusScope === 'decision-dialog' && id !== 'decision-dialog') this.decisionKeyboardTop = -1
+    const inputDialog = id === 'market-dialog' || id === 'decision-dialog'
+    const previousInputDialog = this.focusScope === 'market-dialog' || this.focusScope === 'decision-dialog'
+    if (inputDialog !== previousInputDialog && this.shareReplyId === 0) {
+      this.getUIContext().setKeyboardAvoidMode(inputDialog ? KeyboardAvoidMode.OFFSET : KeyboardAvoidMode.RESIZE)
+    }
     if (id === 'app-content' && this.focusScope.length > 0 && this.focusScope !== id &&
       !this.downloadTaskMotionActive) {
       this.dialogExitBlocking = true
@@ -983,6 +999,7 @@ struct Index {
         .id('market-dialog')
         .focusable(this.modalFocusId() === 'market-dialog')
         .onAppear(() => this.updateModalFocus(true))
+        .onDisAppear(() => this.updateModalFocus())
       }
       if (this.viewModel.showDeleteModelDialog) {
         DeleteModelDialog({
@@ -1010,6 +1027,7 @@ struct Index {
         DecisionDialog({
           availableWidth: this.windowWidth,
           availableHeight: this.windowHeight,
+          keyboardTop: this.decisionKeyboardTop,
 
           modelId: this.viewModel.selectedDecisionModel().id,
           maxOptions: usesLaya(this.viewModel.selectedDecisionModel()) ? 20 : 255,
@@ -1027,6 +1045,7 @@ struct Index {
         .id('decision-dialog')
         .focusable(true)
         .onAppear(() => this.updateModalFocus(true))
+        .onDisAppear(() => this.updateModalFocus())
       }
       if (this.helpDialog.length > 0) {
         DesktopHelpDialog({

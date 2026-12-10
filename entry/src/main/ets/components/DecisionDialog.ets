@@ -54,6 +54,7 @@ interface DecisionDisplayReport {
 export struct DecisionDialog {
   @Prop availableWidth: number = 360
   @Prop availableHeight: number = 640
+  @Prop @Watch('revealFocusedInput') keyboardTop: number = -1
   @Prop modelId: string = LAYA_MODEL_ID
   @Prop maxOptions: number = 20
   @Prop modelName: string = 'Laya'
@@ -75,6 +76,8 @@ export struct DecisionDialog {
   @State private mobileView: 'input' | 'result' = 'input'
   @State private isClosePressed: boolean = false
   private inputRevision: number = 0
+  private inputScroller: Scroller = new Scroller()
+  private focusedInput: string = ''
   onClose: () => void = () => {}
   onDecision: (state: string, type: string, instruction: string, options: string[], labels: string[], imageUri: string) => Promise<string> =
     async () => { throw new Error('请先在模型页加载决策模型') }
@@ -247,10 +250,24 @@ export struct DecisionDialog {
       })
   }
 
+  private revealFocusedInput(): void {
+    if (this.keyboardTop < 0 || !this.focusedInput) return
+    // Measure after the form has reserved scroll space for the keyboard.
+    setTimeout(() => {
+      if (this.keyboardTop < 0 || !this.focusedInput) return
+      const context = this.getUIContext()
+      const input = context.getComponentUtils().getRectangleById(this.focusedInput)
+      const coveredHeight = input.windowOffset.y + input.size.height - context.vp2px(this.keyboardTop - 8)
+      if (input.size.height > 0 && coveredHeight > 0) {
+        this.inputScroller.scrollBy(0, context.px2vp(coveredHeight))
+      }
+    }, 0)
+  }
+
   @Builder
   private InputPane() {
     Column({ space: 12 }) {
-      Scroll() {
+      Scroll(this.inputScroller) {
         Column({ space: 10 }) {
           Row({ space: 8 }) {
             Text('输入文本').fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1)
@@ -264,6 +281,8 @@ export struct DecisionDialog {
             }
           }.width('100%')
           TextArea({ placeholder: '粘贴要判断的文本', text: this.stateText })
+            .id('decision-state-text')
+            .onFocus(() => { this.focusedInput = 'decision-state-text'; this.revealFocusedInput() })
             .height(76)
             .backgroundColor($r('app.color.input_background'))
             .fontColor($r('app.color.input_text')).fontSize(14).padding(10)
@@ -295,6 +314,8 @@ export struct DecisionDialog {
             .fontColor($r('app.color.text_title'))
             .width('100%')
           TextInput({ placeholder: '例如：这条反馈主要描述什么问题？', text: this.questionText })
+            .id('decision-question')
+            .onFocus(() => { this.focusedInput = 'decision-question'; this.revealFocusedInput() })
             .attributeModifier(new InputFieldStyle())
             .border({ width: 1, color: $r('app.color.border') })
             .onChange((value: string) => { this.questionText = value; this.invalidateResult() })
@@ -305,6 +326,8 @@ export struct DecisionDialog {
             .width('100%')
           TextArea({ placeholder: this.questionType === 'choice' ? '界面：页面布局或交互\n运行：模型加载或生成' :
             this.questionType === 'score' ? '不符合\n部分符合\n完全符合' : '不符合条件\n符合条件', text: this.criteriaText })
+            .id('decision-criteria')
+            .onFocus(() => { this.focusedInput = 'decision-criteria'; this.revealFocusedInput() })
             .height(84)
             .backgroundColor($r('app.color.input_background'))
             .fontColor($r('app.color.input_text')).fontSize(14).padding(10)
@@ -315,6 +338,7 @@ export struct DecisionDialog {
             .onChange((value: string) => { this.criteriaText = value; this.invalidateResult() })
         }
         .width('100%')
+        .padding({ bottom: this.keyboardTop < 0 ? 0 : Math.max(0, this.availableHeight - this.keyboardTop) })
       }
       .scrollBar(BarState.Auto)
       .align(Alignment.TopStart)

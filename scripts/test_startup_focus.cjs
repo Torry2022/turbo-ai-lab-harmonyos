@@ -15,10 +15,11 @@ assert.equal(methods.length, names.length);
 const pending = new Map();
 let nextTimer = 0;
 const calls = [];
+const keyboardModes = [];
 const animations = [];
 const frames = [];
 let completedLaunches = 0;
-const context = { exports: {}, DIALOG_MOTION_DURATION: 200, Curve: { EaseIn: 'ease-in', EaseOut: 'ease-out' },
+const context = { exports: {}, KeyboardAvoidMode: { OFFSET: 2, RESIZE: 1 }, DIALOG_MOTION_DURATION: 200, Curve: { EaseIn: 'ease-in', EaseOut: 'ease-out' },
   StreamingDisplayFrame: class { constructor(callback) { this.callback = callback; } },
   themeService: { finishLaunch: () => { completedLaunches++; } },
   setTimeout: (callback, delay) => { const id = ++nextTimer; pending.set(id, { callback, delay }); return id; },
@@ -27,10 +28,11 @@ vm.runInNewContext(ts.transpileModule(`export class FocusPage { ${methods.join('
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2021 }
 }).outputText, context);
 const instance = new context.exports.FocusPage();
-Object.assign(instance, { viewModel: { knowledgeConfirmAction: '' }, focusScope: '', focusTimer: -1, showLaunch: true,
+Object.assign(instance, { viewModel: { knowledgeConfirmAction: '' }, focusScope: '', shareReplyId: 0, focusTimer: -1, showLaunch: true,
   launchOpacity: 1, launchExiting: false,
   apiUsageMode: '', helpDialog: '', helpOpenedFromSettings: false, helpContentOpacity: 1, helpPageChanging: false, showLayaDecision: false });
 instance.getUIContext = () => ({
+  setKeyboardAvoidMode: mode => keyboardModes.push(mode),
   animateTo: (options, change) => { animations.push(options); change(); },
   postFrameCallback: frame => { frames.push(frame.callback); },
   getFocusController: () => ({
@@ -67,6 +69,18 @@ assert.equal([...pending.values()][0].delay, 220);
 flush();
 assert.equal(calls.at(-1), 'root', 'Closing a dialog cannot restore a previously focused text editor');
 assert.equal(instance.dialogExitBlocking, false);
+for (const name of ['market-dialog', 'decision-dialog']) {
+  instance.viewModel.showModelMarketDialog = name === 'market-dialog';
+  instance.showDecision = name === 'decision-dialog';
+  instance.updateModalFocus(); flush();
+  assert.equal(calls.at(-1), name);
+  assert.equal(keyboardModes.at(-1), 2, 'Use the system offset avoidance for a model dialog');
+  instance.viewModel.showModelMarketDialog = false;
+  instance.showDecision = false;
+  instance.updateModalFocus(); flush();
+  assert.equal(keyboardModes.at(-1), 1, 'Restore the main view keyboard mode');
+}
+
 instance.helpDialog = 'settings';
 instance.updateModalFocus();
 instance.helpDialog = '';

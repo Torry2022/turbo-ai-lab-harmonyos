@@ -337,6 +337,7 @@ export struct ModelMarketDialog {
           .attributeModifier(new InputFieldStyle())
           .height(36)
           .fontSize(13)
+          .id('model-market-search')
           .onChange((value: string) => {
             this.viewModel.updateModelMarketSearchText(value)
           })
