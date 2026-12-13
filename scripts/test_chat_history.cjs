@@ -312,6 +312,38 @@ add('token budgeting removes oldest whole pairs and measures the exact final tem
   assert.equal(result.selection.omitted.filter(x => x.reason === '为本次问题和输出预留空间').length, 4);
   assert.equal(JSON.stringify(session.messages), original);
 });
+add('the history input limit and the context window explain different omissions without extra probes', async () => {
+  const session = new ChatSession();
+  session.appendMessage('user', '上一问');
+  const id = session.appendMessage('assistant', '上一答');
+  session.markGeneration(id, 'complete', 'eos');
+  for (const [phone, modelConfig, limit] of [[true, '{"context_length":8192}', 2048],
+    [false, '{"context_length":8192}', 4096], [false, '{}', 2048]]) {
+    for (const tokens of [limit, limit + 1, 7681]) {
+      const input = session.composeContext('', '继续');
+      let count = 0;
+      const result = await prepareChatContext(input, session.messages, 512, false, async turns => {
+        count++;
+        return { prompt: '', inputTokens: turns.length === 1 ? 120 : tokens, modelConfig };
+      }, phone);
+      const kept = tokens <= limit;
+      assert.equal(count, kept ? 1 : 2);
+      assert.equal(result.selection.historyMessageIds.length, kept ? 2 : 0);
+      assert.equal(result.selection.omitted.length, kept ? 0 : 2);
+      for (const item of result.selection.omitted) {
+        if (tokens > 7680) assert.equal(item.reason, '为本次问题和输出预留空间');
+        else assert.ok(item.reason.includes(limit.toLocaleString('en-US')));
+      }
+    }
+  }
+  const plan = session.composeContext('', '看图');
+  const measure = async turns => ({ prompt: '', inputTokens: turns.length === 1 ? 900 : 2400,
+    modelConfig: '{"context_length":8192}' });
+  const result = await prepareChatContext(plan, session.messages, 512, true, measure, true,
+    async turns => ({ ...(await measure(turns)), inputTokens: turns.length === 1 ? 200 : 1700 }));
+  assert.equal(result.input.inputTokens, 900);
+  assert.ok(result.selection.omitted[0].reason.includes('2,048'));
+});
 add('oversized current questions are preserved and unknown or visual budgets are explicit', async () => {
   const session = new ChatSession();
   session.appendMessage('user', '历史问题');

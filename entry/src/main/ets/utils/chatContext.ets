@@ -134,6 +134,7 @@ export async function prepareChatContext(selection: ChatContextSelection, messag
   let low = -1
   let high = pairCount + 1
   const textProbe = imageInput && pairCount > 0 ? measureText : undefined
+  let omittedForHistoryLimit = false
   let visualTokens = 0
   while (true) {
     if (isCancelled?.()) throw new Error('已取消准备')
@@ -149,10 +150,14 @@ export async function prepareChatContext(selection: ChatContextSelection, messag
     for (let pair = pairCount - count; pair < pairCount; pair++) {
       if (!imagePairs.has(pair)) { hasOptionalHistory = true; break }
     }
-    const limit = Math.min(contextTokens - outputTokens, hasOptionalHistory ? historyInputBudget : contextTokens)
+    const available = contextTokens - outputTokens
+    const limit = Math.min(available, hasOptionalHistory ? historyInputBudget : contextTokens)
     let fits = input.inputTokens + visualTokens <= limit
     if (fits) low = count
-    else high = count
+    else {
+      high = count
+      omittedForHistoryLimit = input.inputTokens + visualTokens <= available
+    }
     if ((fits && count === pairCount) || high - low <= 1) {
       if (!fits && low >= 0) {
         count = low
@@ -169,6 +174,7 @@ export async function prepareChatContext(selection: ChatContextSelection, messag
         }
         fits = input.inputTokens <= limit
         if (!fits && count > 0) {
+          omittedForHistoryLimit = input.inputTokens <= available
           visualTokens = Math.max(0, input.inputTokens - textTokens)
           low = -1
           high = count
@@ -176,6 +182,8 @@ export async function prepareChatContext(selection: ChatContextSelection, messag
           continue
         }
       }
+      const reason = omittedForHistoryLimit ?
+        '带入历史问答时，应用将总输入限制在 ' + historyInputBudget.toLocaleString('en-US') + ' Token 以内' : '为本次问题和输出预留空间'
       const kept: number[] = []
       const removed = new Set<number>()
       selection.historyMessageIds.forEach((id: number, index: number) => {
@@ -185,7 +193,7 @@ export async function prepareChatContext(selection: ChatContextSelection, messag
       })
       messages.forEach((message: ChatMessage) => {
         if (removed.has(message.id)) selection.omitted.push({ messageId: message.id, role: message.role,
-          content: message.content, reason: '为本次问题和输出预留空间' })
+          content: message.content, reason })
       })
       selection.turns = turns
       selection.historyMessageIds = kept
