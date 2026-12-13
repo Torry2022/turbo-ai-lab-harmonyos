@@ -103,6 +103,11 @@ export interface LoadedModelEntry {
   name: string
 }
 
+interface ConversationDraft {
+  text: string
+  images: string[]
+}
+
 interface ModelDownloadCompletion {
   modelName: string
   category?: CatalogModelType
@@ -143,7 +148,8 @@ export class ChatViewModel {
   private historySearchSerial: number = 0
   private activeConversation?: ChatConversation
   private historyService: ChatHistoryService = new ChatHistoryService()
-  private conversationDrafts: Map<string, string> = new Map()
+  private conversationDrafts: Map<string, ConversationDraft> = new Map()
+  private inputRevision: number = 0
   private historyTimer: number = -1
   private historyCloseHandler: () => boolean = () => false
   maxNewTokens: number = DEFAULT_MAX_NEW_TOKENS
@@ -1421,10 +1427,6 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
     const model = this.modelManager.switchModel(modelId, this.filesDir)
     this.applyCurrentModelStorageStats()
     this.prepareImportedModelEditor(model.id)
-    if (!model.supportsImage) {
-      this.selectedImageUri = ''
-    }
-    this.selectedImageUri = ''
     this.resetGenerationSettings(false)
     this.session.resetForModelSwitch(model.shortName)
     this.syncMessages()
@@ -1446,18 +1448,22 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
 
   updateInputText(value: string): void {
     if (value.trim()) this.titleService.pause()
+    if (value !== this.inputText) this.inputRevision++
     this.inputText = value
-    this.storeDraft(this.activeConversationId, value)
     this.notify()
   }
 
-  private storeDraft(id: string, text: string): void {
-    if (text.length > 0) this.conversationDrafts.set(id, text)
-    else this.conversationDrafts.delete(id)
+  private storeDraft(): void {
+    if (this.inputText.length > 0 || this.selectedImageUris.length > 0) {
+      this.conversationDrafts.set(this.activeConversationId, { text: this.inputText, images: this.selectedImageUris })
+    }
   }
 
   private restoreDraft(id: string): void {
-    this.inputText = this.conversationDrafts.get(id) ?? ''
+    const draft = this.conversationDrafts.get(id)
+    this.conversationDrafts.delete(id)
+    this.inputText = draft?.text ?? ''
+    this.selectedImageUris = draft?.images ?? []
   }
 
   async startSpeechRecognition(): Promise<void> {
@@ -1681,9 +1687,6 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
 
       this.modelManager.addImportedProfile(result.profile, this.filesDir)
       this.prepareImportedModelEditor(result.profile.id)
-      if (!result.profile.supportsImage) {
-        this.selectedImageUri = ''
-      }
       this.resetLoadedModel(result.message)
       this.modelImportMessage = result.message
       this.busy = false
@@ -1717,7 +1720,6 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
         this.modelManager.updateImportedProfiles(result.profiles, this.filesDir)
         const model = this.modelManager.switchModel(addedProfile.id, this.filesDir)
         this.prepareImportedModelEditor(model.id)
-        this.selectedImageUri = ''
         this.resetGenerationSettings(false)
         this.session.resetForModelSwitch(model.shortName)
         this.syncMessages()
@@ -1815,9 +1817,6 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
     return this.modelLifecycleService.updateImportedProfile(this.filesDir, updated).then((profiles: ModelProfile[]) => {
       this.modelManager.updateImportedProfiles(profiles, this.filesDir)
       this.prepareImportedModelEditor(updated.id)
-      if (!updated.supportsImage) {
-        this.selectedImageUri = ''
-      }
       this.modelImportMessage = `${updated.shortName} 配置已保存`
       this.setStatus(this.loaded ? `${this.currentModel().shortName} 已加载` : this.status, this.loaded ? 'success' : 'neutral')
       this.notify()
@@ -2183,9 +2182,9 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
       this.toastCallback('当前模型不支持原问题的图片，请先切换模型')
       return false
     }
-    if (skipConfirmation) this.rememberEditConfirmationChoice()
-    await this.generateChatMessage(text, chatImageUris(question), question.id, false, true)
-    return true
+    const accepted = await this.generateChatMessage(text, chatImageUris(question), question.id, false, true)
+    if (accepted && skipConfirmation) this.rememberEditConfirmationChoice()
+    return accepted
   }
 
   canRegenerateAnswer(messageId: number): boolean {
@@ -2335,13 +2334,13 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
       await this.flushHistory()
       const conversation = await this.historyService.load(id)
       this.chatKvScope = Math.random().toString(36).substring(2)
+      this.storeDraft()
       this.activeConversation = conversation
       this.activeConversationId = id
       this.session.restore(conversation.messages)
       if (answerVersionIndex !== undefined) this.session.selectAnswerVersion(messageId, answerVersionIndex)
       this.messages = this.session.messages
       this.restoreDraft(id)
-      this.selectedImageUri = ''
       this.historyError = ''
       await this.saveCurrentConversation()
       this.resumeChatAutoScroll()
@@ -2549,6 +2548,7 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
     try {
       await this.flushHistory()
       await this.historyService.selectEmpty()
+      this.storeDraft()
       this.startEmptyConversation(this.activeConversationId.length > 0)
       this.historyError = ''
       this.notifyAndScroll()
@@ -2569,12 +2569,8 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
     this.activeConversationId = ''
     this.session.newChat(this.loaded, this.currentModel().shortName)
     this.messages = this.session.messages
-    if (restorePendingDraft) this.restoreDraft('')
-    else {
-      this.conversationDrafts.delete('')
-      this.inputText = ''
-    }
-    this.selectedImageUri = ''
+    if (!restorePendingDraft) this.conversationDrafts.delete('')
+    this.restoreDraft('')
     this.setStatus(this.loaded ? `${this.currentModel().shortName} 已加载` : '模型未加载', this.loaded ? 'success' : 'neutral')
   }
 
@@ -3707,26 +3703,32 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
   }
 
   async sendMessage(): Promise<void> {
-    await this.generateChatMessage(this.inputText.trim(), this.selectedImageUris, 0, true)
+    const draft = this.inputText
+    const revision = this.inputRevision
+    const accepted = await this.generateChatMessage(draft.trim(), this.selectedImageUris, 0, true)
+    if (!accepted && revision === this.inputRevision && !this.inputText && draft) {
+      this.inputText = draft
+      this.notify()
+    }
   }
 
   private async generateChatMessage(text: string, attachedImages: string[], replacingQuestionId: number,
-    consumeInput: boolean, editQuestion: boolean = false): Promise<void> {
-    if (!this.historyReady || this.historyBusy) return
+    consumeInput: boolean, editQuestion: boolean = false): Promise<boolean> {
+    if (!this.historyReady || this.historyBusy) return false
     if (this.rejectWhileModelScanning()) {
-      return
+      return false
     }
     if (!this.loaded || this.busy || this.generating || this.modelLoading || this.apiServerStarting ||
       this.speechRecognitionStarting || this.speechRecognizing || text.length === 0) {
-      return
+      return false
     }
     const question = editQuestion ? this.session.messages.find((message: ChatMessage) =>
       message.id === replacingQuestionId && message.role === 'user' && message.kind !== 'notice') : this.session.lastQuestion()
-    if (replacingQuestionId > 0 && question?.id !== replacingQuestionId) return
+    if (replacingQuestionId > 0 && question?.id !== replacingQuestionId) return false
     if (attachedImages.length > 0 && !this.currentModel().supportsImage) {
-      this.setStatus(`${this.currentModel().shortName} 不支持图片输入，请清除图片后发送。`, 'warning')
+      this.setStatus(`${this.currentModel().shortName} 不支持图片，请切换模型或移除图片`, 'warning')
       this.notify()
-      return
+      return false
     }
 
     const requestedAt = Date.now()
@@ -3743,8 +3745,9 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
     const hasImages = selection.turns.some((turn: ChatTurn) => chatImageUris(turn).length > 0)
     if (hasImages && !requestModel.supportsImage) {
       this.toastCallback('当前对话包含图片，请切换到支持图片的模型')
-      return
+      return false
     }
+    if (consumeInput) this.inputText = ''
     this.busy = true
     this.generating = true
     this.generationStopping = false
@@ -3764,7 +3767,7 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
           imageInput, imagePayload, execution), deviceInfo.deviceType === 'phone',
         (turns: ChatTurn[]) => this.nativeService.prepareChatInput(turns, settings, false, undefined, execution),
         () => this.generationStopping || requestSerial !== this.chatRequestSerial)
-      if (requestSerial !== this.chatRequestSerial) { execution?.release(); return }
+      if (requestSerial !== this.chatRequestSerial) { execution?.release(); return false }
       if (this.generationStopping || prepared.exceedsContext) {
         this.busy = false
         this.generating = false
@@ -3775,10 +3778,10 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
         if (prepared.exceedsContext) this.toastCallback(message)
         this.notify()
         execution?.release()
-        return
+        return false
       }
     } catch (error) {
-      if (requestSerial !== this.chatRequestSerial) { execution?.release(); return }
+      if (requestSerial !== this.chatRequestSerial) { execution?.release(); return false }
       const stopped = this.generationStopping
       if (!stopped) console.error(`Chat preparation failed: ${formatError(error as Object)}`)
       this.busy = false
@@ -3788,7 +3791,7 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
       if (!stopped && (error as Error).name === 'InvalidImageError') this.toastCallback((error as Error).message)
       this.notify()
       execution?.release()
-      return
+      return false
     }
     const previousAnswer = replacingQuestionId > 0 && !editQuestion ? this.session.lastAnswer() : undefined
     if (replacingQuestionId > 0) this.session.removeFromQuestion(replacingQuestionId)
@@ -3809,7 +3812,7 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
     } else {
       assistantId = this.session.appendMessage('assistant', '', '')
     }
-    const draftConversationId = this.activeConversationId
+    if (consumeInput) this.selectedImageUris = this.selectedImageUris.slice(attachedImages.length)
     this.syncMessages()
     this.lastContext = {
       conversationId: this.activeConversationId, modelName: requestModel.name, requestedOutputTokens: maxNewTokens,
@@ -3821,11 +3824,6 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
       omitted: prepared.selection.omitted, historyMessageIds: prepared.selection.historyMessageIds
     }
     this.resumeChatAutoScroll()
-    if (consumeInput) {
-      this.conversationDrafts.delete(draftConversationId)
-      this.inputText = ''
-      this.selectedImageUri = ''
-    }
     this.busy = true
     this.generating = true
     this.generationStopping = false
@@ -3913,6 +3911,7 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
       this.refreshStats()
       this.notifyAndScroll()
     })
+    return true
   }
 
   stopGeneration(): void {
@@ -4411,7 +4410,6 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
     if (this.selectedModelId !== profile.id) {
       this.modelManager.switchModel(profile.id, this.filesDir)
       this.prepareImportedModelEditor(profile.id)
-      this.selectedImageUri = ''
       this.resetGenerationSettings(false)
       this.runtimeConfigDirty = false
     }

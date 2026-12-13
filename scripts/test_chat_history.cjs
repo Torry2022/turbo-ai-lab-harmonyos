@@ -610,19 +610,38 @@ add('conversation drafts survive navigation and model switches', async () => {
   await view.historyService.initialize(path.join(temporary, 'drafts'));
   await view.historyService.save(conversation('c-draft-1'));
   await view.historyService.save(conversation('c-draft-2'));
+  view.selectedImageUris = ['pending'];
   view.updateInputText('尚未发送的新对话草稿');
   assert.equal(await view.openConversation('c-draft-1'), true);
+  assert.equal(view.selectedImageUris.length, 0);
+  view.selectedImageUris = ['camera', 'cat', 'coffee', 'astronaut'];
   view.updateInputText('对话一草稿');
   assert.equal(await view.openConversation('c-draft-2'), true);
+  view.selectedImageUris = ['other'];
   view.updateInputText('对话二草稿');
   assert.equal(await view.openConversation('c-draft-1'), true);
   assert.equal(view.inputText, '对话一草稿');
-  const alternate = view.modelProfiles().find(profile => profile.id !== view.selectedModelId);
-  assert.ok(alternate);
-  view.switchModel(alternate.id);
-  assert.equal(view.inputText, '对话一草稿');
+  const ordered = ['camera', 'cat', 'coffee', 'astronaut'];
+  for (const id of ['qwen3-vl-4b-instruct', 'gemma4', 'qwen3-4b-instruct']) {
+    view.switchModel(id);
+    assert.equal(view.inputText, '对话一草稿');
+    assert.deepEqual(Array.from(view.selectedImageUris), ordered);
+  }
+  view.loaded = true;
+  const original = JSON.stringify(view.session.messages);
+  await view.sendMessage();
+  assert.equal(JSON.stringify(view.session.messages), original);
+  assert.deepEqual(Array.from(view.selectedImageUris), ordered);
+  view.clearSelectedImage(1);
+  await view.openConversation('c-draft-2');
+  assert.deepEqual(Array.from(view.selectedImageUris), ['other']);
+  await view.openConversation('c-draft-1');
+  assert.deepEqual(Array.from(view.selectedImageUris), ['camera', 'coffee', 'astronaut']);
   await view.beginNewConversation();
   assert.equal(view.inputText, '尚未发送的新对话草稿');
+  assert.deepEqual(Array.from(view.selectedImageUris), ['pending']);
+  await view.beginNewConversation();
+  assert.equal(view.selectedImageUris.length, 0);
 });
 add('generation failures retain streamed text and failed state', async () => {
   const { ChatViewModel } = load(path.join(ets, 'state/ChatViewModel.ets'));
@@ -679,15 +698,18 @@ add('branch actions use saved assistant boundaries and preserve per-conversation
   await view.flushHistory();
   const source = view.activeConversationId;
   const answerId = view.session.lastAnswer().id;
+  view.selectedImageUris = ['unsent'];
   view.updateInputText('原对话草稿');
   assert.equal(view.canBranchFrom(view.session.lastQuestion().id), false);
   assert.equal(view.canBranchFrom(answerId), true);
   view.historyBusy = true; assert.equal(view.canBranchFrom(answerId), false); view.historyBusy = false;
   await view.branchConversation(answerId);
   assert.notEqual(view.activeConversationId, source); assert.equal(view.inputText, '');
+  assert.equal(view.selectedImageUris.length, 0);
   assert.equal(view.activeConversation.origin.messageId, answerId);
   assert.equal(view.canOpenBranchSource(), true);
   await view.openConversation(source); assert.equal(view.inputText, '原对话草稿');
+  assert.deepEqual(Array.from(view.selectedImageUris), ['unsent']);
 });
 add('foreground KV scopes survive turns but change when navigating or starting a new chat', async () => {
   const view = await actionView('kv-scope');
@@ -885,7 +907,7 @@ add('background API chunks preserve output without rendering progress and late c
 add('sending the first question consumes the empty-conversation draft before assigning its ID', async () => {
   const view = await actionView('first-send-draft');
   await view.beginNewConversation();
-  view.conversationDrafts.set('c-other-draft', '其他对话的草稿');
+  view.conversationDrafts.set('c-other-draft', { text: '其他对话的草稿', images: [] });
   view.generationWorkflow = { run: () => Promise.resolve(finished()) };
   view.updateInputText('新对话的第一条问题');
   await view.sendMessage();
@@ -897,7 +919,64 @@ add('sending the first question consumes the empty-conversation draft before ass
   await view.beginNewConversation();
   assert.equal(view.inputText, '');
   assert.equal(view.conversationDrafts.has(''), false);
-  assert.equal(view.conversationDrafts.get('c-other-draft'), '其他对话的草稿');
+  assert.equal(view.conversationDrafts.get('c-other-draft').text, '其他对话的草稿');
+});
+add('a draft typed during preparation stays with the submitted conversation, including its first turn', async () => {
+  for (const mode of ['new', 'existing', 'retyped', 'stopped']) {
+    const view = await actionView('draft-timing-' + mode);
+    if (mode === 'new') await view.beginNewConversation();
+    else await view.flushHistory();
+    const questions = () => view.session.messages.filter(message => message.role === 'user').length;
+    const before = questions();
+    const next = mode === 'retyped' ? '第一条' : '下一条';
+    view.updateInputText('第一条');
+    view.generationWorkflow = { run: async () => finished(), stop() {} };
+    const sending = view.sendMessage();
+    assert.equal(view.inputText, '', 'the composer must be empty before typing the next question');
+    view.updateInputText(view.inputText + next);
+    if (mode === 'stopped') view.stopGeneration();
+    await sending;
+    await new Promise(resolve => setImmediate(resolve));
+    await view.flushHistory();
+    const id = view.activeConversationId;
+    assert.ok(id);
+    assert.equal(view.inputText, next);
+    assert.equal(questions(), before + (mode === 'stopped' ? 0 : 1));
+    if (mode !== 'stopped') assert.equal(view.session.lastQuestion().content, '第一条');
+    await view.beginNewConversation();
+    assert.equal(view.inputText, '');
+    await view.openConversation(id);
+    assert.equal(view.inputText, next);
+  }
+});
+add('a failed image read on the first send restores the exact text and attachment order when there is no new draft', async () => {
+  const view = await actionView('first-cancelled');
+  await view.beginNewConversation();
+  view.currentModel = () => ({ id: 'vision', name: 'Vision', supportsImage: true, systemPrompt: '' });
+  const draft = '  第一条问题\n';
+  view.updateInputText(draft);
+  view.selectedImageUris = ['file://one', 'file://two'];
+  view.imageService.buildImagePayload = async () => { throw new Error('read failed'); };
+  await view.sendMessage();
+  assert.equal(view.inputText, draft);
+  assert.deepEqual(view.selectedImageUris, ['file://one', 'file://two']);
+  assert.equal(view.session.messages.some(message => message.role === 'user'), false);
+});
+add('an edited question stopped before submission can be retried without losing later messages', async () => {
+  const view = await actionView('edit-stopped');
+  const question = view.messages[0];
+  const original = JSON.stringify(view.session.messages);
+  const prepare = view.nativeService.prepareChatInput.bind(view.nativeService);
+  view.generationWorkflow = { run: async () => finished(), stop() {} };
+  view.nativeService.prepareChatInput = async (...args) => { view.stopGeneration(); return prepare(...args); };
+  assert.equal(await view.resendEditedQuestion(question.id, '修改', true), false);
+  assert.equal(view.needsEditQuestionConfirmation(question.id), true);
+  assert.equal(JSON.stringify(view.session.messages), original);
+  view.nativeService.prepareChatInput = prepare;
+  assert.equal(await view.resendEditedQuestion(question.id, '再次修改'), true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(view.session.lastQuestion().content, '再次修改');
+  assert.equal(view.session.messages.filter(message => message.role === 'user').length, 1);
 });
 add('failed or oversized preparation preserves original messages, versions, draft and attachments', async () => {
   for (const failure of ['native', 'budget']) {
@@ -912,7 +991,7 @@ add('failed or oversized preparation preserves original messages, versions, draf
       if (failure === 'native') throw new Error('native internal detail');
       return { prompt: 'native template', inputTokens: 1000, modelConfig: '{"max_position_embeddings":32}' };
     };
-    await view.generateChatMessage('修改后的问题', '', question.id, false, true);
+    assert.equal(await view.resendEditedQuestion(question.id, '修改后的问题'), false);
     assert.equal(generated, false);
     assert.equal(JSON.stringify(view.session.messages), original);
     assert.equal(view.inputText, '未发送草稿');

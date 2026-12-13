@@ -632,6 +632,7 @@ export struct ChatTab {
                   Image($r('app.media.model_market_close_icon')).width(16).height(16)
                 }.width(24).height(24)
                   .backgroundColor($r('app.color.button_secondary_background'))
+                  .enabled(!this.viewModel.generating)
                   .accessibilityText(`移除第 ${index + 1} 张待发送图片`)
                   .id(index === 0 ? 'composer-image-remove' : `composer-image-remove-${index + 1}`)
                   .onClick(() => {
@@ -667,6 +668,12 @@ export struct ChatTab {
               })
             }
           })
+          if (this.viewModel.selectedImageUris.length > 0 && !this.viewModel.currentModel().supportsImage) {
+            Text('切换到图文模型或移除图片')
+              .fontSize(12)
+              .fontColor($r('app.color.control_accent'))
+              .onClick(() => { this.onRequestModel() })
+          }
         }
         .width('100%')
         .padding({ left: 16, right: 16 })

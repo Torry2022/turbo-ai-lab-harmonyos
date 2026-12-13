@@ -95,7 +95,7 @@ export class ImagePayloadService {
       hilog.error(0x0000, 'TurboAIChat', 'Image decoding failed: %{public}s', JSON.stringify(err))
       const error = new Error(uri.startsWith('data:image/') ? 'image 无法解码，请提供有效的图片数据。' :
         '图片读取失败，请重新选择图片后重试。')
-      if (uri.startsWith('data:image/')) error.name = 'InvalidImageError'
+      error.name = 'InvalidImageError'
       throw error
     } finally {
       if (pixelMap) {
