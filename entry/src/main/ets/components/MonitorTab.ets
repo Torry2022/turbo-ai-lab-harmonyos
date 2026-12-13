@@ -1,4 +1,4 @@
-import { ChatViewModel } from '../state/ChatViewModel'
+import { ChatViewModel, MonitorModelState } from '../state/ChatViewModel'
 import { EMPTY_RUNTIME_STATS, EMPTY_STORAGE_STATS, RuntimeStats, StorageStats } from '../models/RuntimeStats'
 import { RuntimeStatsService } from '../services/RuntimeStatsService'
 import {
@@ -44,6 +44,7 @@ export struct MonitorTab {
   onContentScroll: (yOffset: number) => void = (_yOffset: number) => {}
   @Prop extendBottom: boolean = false
   @Prop bottomOverlayInset: number = 0
+  @Prop renderVersion: number = 0
   @ObjectLink viewModel: ChatViewModel
   @Prop @Watch('onActiveChanged') active: boolean = false
   @State stats: RuntimeStats = EMPTY_RUNTIME_STATS
@@ -122,18 +123,20 @@ export struct MonitorTab {
   }
 
   @Builder
-  private ModelStatusItems() {
+  private ModelStatusItems(entry: MonitorModelState, weight: number) {
     MonitorStatItem({
-      label: '模型',
-      value: this.viewModel.currentModel().shortName,
+      label: entry.label,
+      value: entry.name,
       valueLines: 2,
-      itemWeight: this.contentWidth >= 720 ? 0 : 1
+      itemWeight: weight
     })
     MonitorStatItem({
       label: '状态',
-      value: this.viewModel.busy ? '生成中...' : (this.viewModel.modelLoading ? '加载中...' : (this.viewModel.loaded ? '就绪' : '未加载')),
-      itemWeight: this.contentWidth >= 720 ? 0 : 1,
-      valueColor: this.viewModel.busy ? $r('app.color.status_warning') : (this.viewModel.modelLoading ? $r('app.color.status_loading') : (this.viewModel.loaded ? $r('app.color.status_good') : $r('app.color.text_muted')))
+      value: entry.status,
+      itemWeight: weight,
+      valueColor: entry.status === '就绪' ? $r('app.color.status_good') :
+        entry.status === '未加载' ? $r('app.color.text_muted') :
+        entry.status === '加载中' ? $r('app.color.status_loading') : $r('app.color.status_warning')
     })
   }
 
@@ -166,15 +169,15 @@ export struct MonitorTab {
           // Model state
           Column({ space: 6 }) {
             this.SectionTitle('模型状态')
-            if (this.contentWidth >= 720) {
-              Column({ space: 6 }) {
-                this.ModelStatusItems()
-              }.width('100%')
-            } else {
-              Row({ space: 8 }) {
-                this.ModelStatusItems()
-              }.width('100%').alignItems(VerticalAlign.Top)
-            }
+            ForEach(this.viewModel.monitorModelStates(this.renderVersion), (entry: MonitorModelState) => {
+              if (this.contentWidth >= 720 && this.viewModel.monitorModelStates(this.renderVersion).length === 1) {
+                this.ModelStatusItems(entry, 0)
+              } else {
+                Row({ space: 8 }) {
+                  this.ModelStatusItems(entry, 1)
+                }.width('100%').alignItems(VerticalAlign.Top)
+              }
+            }, (entry: MonitorModelState) => JSON.stringify(entry))
           }
           .width(this.cardWidth())
           .margin({ right: this.contentWidth >= 720 ? 16 : 0, bottom: 10 })
@@ -270,8 +273,8 @@ export struct MonitorTab {
           Column({ space: 6 }) {
             this.SectionTitle('存储占用')
             Row({ space: 8 }) {
-              MonitorStatItem({ label: '文件目录', value: this.storageStats.appFiles, itemWeight: 1 })
-              MonitorStatItem({ label: '当前模型', value: this.storageStats.currentModel, itemWeight: 1 })
+              MonitorStatItem({ label: '应用总占用', value: this.storageStats.appFiles, itemWeight: 1 })
+              MonitorStatItem({ label: '所选对话模型', value: this.storageStats.currentModel, itemWeight: 1 })
             }
             .width('100%')
             .alignItems(VerticalAlign.Top)

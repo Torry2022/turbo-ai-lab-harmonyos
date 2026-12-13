@@ -770,6 +770,7 @@ struct Index {
   @Builder
   private MonitorPage() {
     MonitorTab({
+      renderVersion: this.stateVersion,
       contentWidth: this.pageContentWidth(),
       onContentScroll: (yOffset: number): void => {
         this.handleLongPageScroll(yOffset)

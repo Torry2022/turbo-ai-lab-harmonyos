@@ -84,6 +84,8 @@ function load(filename) {
         () => JSON.stringify({maxThreads:16,chat:{requested:4,actual:4},rerank:{requested:4,actual:4}}) :
         key === 'generateChatStream' ?
         async () => ({text:'Test title', generatedTokens:2, stopReason:'completed'}) :
+        key === 'embeddingAsync' ?
+        async (_action, _config, threads) => ({ dimension: 384, threads: Math.min(threads, 3) }) :
         key === 'prepareChatInput' ?
         async turns => ({ prompt: JSON.stringify(turns), inputTokens: 17, modelConfig: '{}' }) :
         key === 'then' ? undefined : sdkStub
@@ -2247,6 +2249,44 @@ add('load issue details keep the affected model and route retries to its categor
   view.beginLoadDiagnostics(chat, false);
   assert.equal(view.lastModelLoadIssue, undefined);
 });
+add('monitor distinguishes running tasks, loaded models and an idle selection', () => {
+  const { ChatViewModel } = load(path.join(ets, 'state/ChatViewModel.ets'));
+  const view = new ChatViewModel();
+  view.modelManager.initialize('/models');
+  const rows = () => Array.from(view.monitorModelStates(), row => [row.label, row.name, row.status]);
+  assert.deepEqual(rows(), [['所选对话模型', view.currentModel().shortName, '未加载']]);
+  view.modelImporting = true;
+  view.busy = true;
+  assert.deepEqual(rows(), [['任务类型', '对话模型', '导入中']]);
+  view.modelImporting = false;
+  view.modelScanning = true;
+  assert.deepEqual(rows(), [['任务类型', '模型目录', '扫描中']]);
+  view.modelScanning = false;
+  view.rerankProfiles = [{ id: 'r', name: 'Reranker' }];
+  view.reranker.loadedId = 'r';
+  assert.deepEqual(rows(), [['重排模型', 'Reranker', '就绪']]);
+  view.modelLoading = true;
+  assert.deepEqual(rows().map(row => row[2]), ['加载中', '就绪']);
+  view.modelLoading = false;
+  view.loaded = true;
+  view.embeddingProfiles = [{ id: 'e', name: 'BGE' }];
+  view.embedder.loadedId = 'e';
+  assert.deepEqual(rows(), [['对话模型', view.currentModel().name, '就绪'],
+    ['向量模型', 'BGE', '就绪'], ['重排模型', 'Reranker', '就绪']]);
+  view.generating = true;
+  assert.deepEqual(rows().map(row => row[2]), ['生成中', '就绪', '就绪']);
+  view.generationStopping = true;
+  assert.equal(rows()[0][2], '正在停止');
+  view.generating = false;
+  view.loaded = false;
+  view.chatReleasing = true;
+  assert.equal(rows()[0][2], '释放中');
+  view.chatReleasing = false;
+  view.embedder.activity = 'running';
+  assert.deepEqual(rows().map(row => row[2]), ['处理中', '就绪']);
+  view.embedder.activity = 'releasing';
+  assert.deepEqual(rows().map(row => row[2]), ['释放中', '就绪']);
+});
 add('the empty chat reflects the last load, including a silent load and a failed retry', async () => {
   const { ChatViewModel } = load(path.join(ets, 'state/ChatViewModel.ets'));
   const view = new ChatViewModel();
@@ -2282,6 +2322,69 @@ add('the empty chat reflects the last load, including a silent load and a failed
   await view.unloadModel(false);
   assert.equal(JSON.stringify(view.session.messages), history);
   assert.equal(view.inputText, '待发送');
+});
+add('runtime sampling cannot mix an earlier chat model with a later load', async () => {
+  const { ChatViewModel } = load(path.join(ets, 'state/ChatViewModel.ets'));
+  const view = new ChatViewModel();
+  view.notify = view.refreshStats = () => {};
+  view.modelManager.initialize('/models');
+  const original = view.currentModel();
+  let resume, directory;
+  view.statsService.readSample = () => new Promise(resolve => { resume = resolve; });
+  view.statsService.readStorageSample = async (_files, dir) => { directory = dir; return {}; };
+  const reading = view.readApiRuntimeSnapshot();
+  view.switchModel('minicpm5-1b');
+  view.loaded = true;
+  view.loadedModelPath = '/models/active/config.json';
+  view.updateModelPath('/models/pending/config.json');
+  resume({});
+  const previous = await reading;
+  assert.equal(previous.chatModel.id, original.id);
+  assert.equal(previous.chatModel.loaded, false);
+  assert.equal(previous.chatModel.requestedThreads, 0);
+  assert.equal(previous.rerankModel.actualCpuThreads, 0);
+  assert.equal(directory, '/models/' + original.directoryName);
+  view.statsService.readSample = async () => ({});
+  const current = await view.readApiRuntimeSnapshot();
+  assert.equal(current.chatModel.id, 'minicpm5-1b');
+  assert.equal(current.chatModel.loaded, true);
+  assert.equal(directory, '/models/active');
+});
+add('embedding runtime and CLI distinguish a pending thread edit, a load request and its actual threads', async () => {
+  const { ChatViewModel } = load(path.join(ets, 'state/ChatViewModel.ets'));
+  const { ModelDirectoryPreflightService } = load(path.join(ets, 'services/ModelDirectoryPreflightService.ets'));
+  const view = new ChatViewModel();
+  const model = { id: 'embedding-test', name: 'Embedding', configPath: '/models/embedding/config.json' };
+  view.embeddingProfiles = [model];
+  view.statsService.readSample = view.statsService.readStorageSample = async () => ({});
+  const verify = async (requested, actual) => {
+    const api = (await view.readApiRuntimeSnapshot()).embeddingModel;
+    const cli = view.cliModelState('embedding');
+    assert.equal(api.requestedThreads, requested);
+    assert.equal(api.actualCpuThreads, actual);
+    assert.equal(cli.requestedThreads, requested);
+    assert.equal(cli.actualThreads, actual);
+  };
+  const check = ModelDirectoryPreflightService.prototype.requireCompatible;
+  ModelDirectoryPreflightService.prototype.requireCompatible = async () => {};
+  try {
+    view.embeddingThreads = 4;
+    await verify(0, 0);
+    await view.embedder.load(model, 4);
+    await verify(4, 3);
+    assert.equal(view.embeddingRuntimeChanged(), false);
+    view.embeddingThreads = 6;
+    assert.equal(view.embeddingRuntimeChanged(), true);
+    await verify(4, 3);
+    await view.embedder.release();
+    await verify(0, 0);
+    await view.embedder.load(model, 6);
+    await verify(6, 3);
+    assert.equal(view.embeddingRuntimeChanged(), false);
+    await view.embedder.release();
+  } finally {
+    ModelDirectoryPreflightService.prototype.requireCompatible = check;
+  }
 });
 add('only the latest request for the selected model and configuration can finish its install check', async () => {
   const { ChatViewModel } = load(path.join(ets, 'state/ChatViewModel.ets'));

@@ -103,6 +103,12 @@ export interface LoadedModelEntry {
   name: string
 }
 
+export interface MonitorModelState {
+  label: string
+  name: string
+  status: string
+}
+
 interface ConversationDraft {
   text: string
   images: string[]
@@ -174,6 +180,7 @@ export class ChatViewModel {
   startupModelId: string = ''
   showModelLoadDialog: boolean = false
   modelLoadTarget: 'chat' | 'decision' | 'rerank' | 'embedding' = 'chat'
+  private chatReleasing: boolean = false
   modelLoading: boolean = false
   modelLoadElapsedSeconds: number = 0
   modelLoadMessage: string = '准备加载本地模型'
@@ -747,7 +754,7 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
   }
 
   embeddingRuntimeChanged(): boolean {
-    return this.embedder.loadedId.length > 0 && this.embedder.threads !== this.embeddingThreads
+    return this.embedder.loadedId.length > 0 && this.embedder.requestedThreads !== this.embeddingThreads
   }
 
   embeddingRuntimeHint(): string {
@@ -792,7 +799,8 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
     this.busy = true
     this.embeddingLoading = true
     this.modelLoadTarget = 'embedding'
-    this.embeddingThreads = this.threadsForModelLoad(this.embeddingThreads)
+    const threads = this.threadsForModelLoad(this.embeddingThreads)
+    this.embeddingThreads = threads
     this.beginLoadDiagnostics(model)
     this.showModelLoadDialog = true
     this.modelLoadMessage = `正在加载 ${model.shortName}，请保持应用在前台。`
@@ -802,11 +810,11 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
     this.notify()
     try {
       await this.nativeService.cancelTitleGeneration()
-      await this.embedder.load(model, this.embeddingThreads, (stage) => { this.modelLoadDiagnostics.markStage(stage) })
+      await this.embedder.load(model, threads, (stage) => { this.modelLoadDiagnostics.markStage(stage) })
       this.modelLoadDiagnostics.finish()
       const loadedAt = Date.now()
       await this.modelLifecycleService.recordSuccessfulLoad(model, this.modelLoadStartedAt, loadedAt,
-        this.embeddingThreads, 'embedding', this.embedder.threads)
+        threads, 'embedding', this.embedder.threads)
       if (reloading) this.toastCallback('运行配置已应用')
       this.embeddingMessage = ''
       this.setStatus(`${model.shortName} 已加载`, 'success')
@@ -833,7 +841,9 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
   async releaseEmbeddingModel(): Promise<void> {
     if (this.embedder.busy || this.embeddingLoading) return
     try {
-      await this.embedder.release()
+      const releasing = this.embedder.release()
+      this.notify()
+      await releasing
       this.embeddingMessage = ''
       this.setStatus('向量模型已释放', 'neutral')
     }
@@ -990,7 +1000,9 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
   async releaseRerankModel(): Promise<void> {
     if (this.reranker.busy || this.rerankLoading) return
     try {
-      await this.reranker.release()
+      const releasing = this.reranker.release()
+      this.notify()
+      await releasing
       this.rerankMessage = ''
       this.setStatus('重排模型已释放', 'neutral')
     }
@@ -2120,12 +2132,15 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
     this.stopApiServerForModelChange(false)
     this.titleService.pause()
     this.loaded = false
+    this.chatReleasing = true
     this.busy = true
     this.setStatus('正在释放模型...', 'neutral')
     this.notify()
     try {
       await this.modelLifecycleService.reset()
+      this.chatReleasing = false
     } catch (error) {
+      this.chatReleasing = false
       this.busy = false
       this.loaded = this.nativeService.isLoaded()
       this.setStatus(`释放模型失败：${formatError(error as Object)}`, 'error')
@@ -2905,16 +2920,16 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
 
   private async readApiRuntimeSnapshot(): Promise<ApiRuntimeSnapshot> {
     const model = this.currentModel()
-    const modelConfig = this.modelPath
-    const metrics = await this.statsService.readSample()
-    const modelDir = modelConfig.length > 0 ? modelConfig.substring(0, modelConfig.lastIndexOf('/')) : ''
-    const storage = await this.statsService.readStorageSample(this.filesDir, modelDir)
+    const modelConfig = this.loaded ? this.loadedModelPath : this.modelPath
+    const modelDir = modelConfig.substring(0, modelConfig.lastIndexOf('/'))
     const threads = this.nativeService.modelThreadInfo()
+    const rerankLoaded = this.reranker.loadedId.length > 0
+    // Snapshot model state before either asynchronous resource sample can yield to a model switch.
     return {
       lastChatGeneration: this.lastApiGeneration,
       chatModel: {
-        requestedThreads: threads.chat.requested,
-        actualCpuThreads: threads.chat.actual,
+        requestedThreads: this.loaded ? threads.chat.requested : 0,
+        actualCpuThreads: this.loaded ? threads.chat.actual : 0,
         id: model.id,
         name: model.name,
         loaded: this.loaded,
@@ -2924,20 +2939,20 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
       embeddingModel: {
         id: this.embedder.loadedId, name: this.loadedEmbedding()?.name ?? '',
         loaded: this.embedder.loadedId.length > 0, loading: this.embeddingLoading,
-        generating: this.embedder.busy && !this.embeddingLoading,
-        requestedThreads: this.embeddingThreads, actualCpuThreads: this.embedder.threads
+        generating: this.embedder.activity === 'running',
+        requestedThreads: this.embedder.requestedThreads, actualCpuThreads: this.embedder.threads
       },
       rerankModel: {
-        requestedThreads: threads.rerank.requested,
-        actualCpuThreads: threads.rerank.actual,
+        requestedThreads: rerankLoaded ? threads.rerank.requested : 0,
+        actualCpuThreads: rerankLoaded ? threads.rerank.actual : 0,
         id: this.reranker.loadedId,
         name: this.loadedReranker()?.name ?? '',
-        loaded: this.reranker.loadedId.length > 0,
+        loaded: rerankLoaded,
         loading: this.rerankLoading,
-        generating: this.reranker.busy && !this.rerankLoading
+        generating: this.reranker.activity === 'running'
       },
-      metrics,
-      storage
+      metrics: await this.statsService.readSample(),
+      storage: await this.statsService.readStorageSample(this.filesDir, modelDir)
     }
   }
 
@@ -3046,6 +3061,48 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
     const rerank = this.loadedReranker()
     if (rerank !== undefined) entries.push({ type: 'rerank', category: '重排', name: rerank.name })
     return entries
+  }
+
+  monitorModelStates(_renderVersion: number = 0): MonitorModelState[] {
+    const rows: MonitorModelState[] = []
+    if (this.modelScanning) {
+      rows.push({ label: '任务类型', name: '模型目录', status: '扫描中' })
+    } else if (this.modelImporting || this.decisionImporting || this.embeddingImporting || this.rerankImporting) {
+      const type = this.decisionImporting ? '决策' : this.embeddingImporting ? '向量' : this.rerankImporting ? '重排' : '对话'
+      const deleting = this.deletingDecision || this.deletingEmbedding || this.deletingReranker
+      rows.push({ label: '任务类型', name: type + '模型', status: deleting ? '删除中' : '导入中' })
+    }
+    if (this.modelLoading || this.chatReleasing) {
+      rows.push({ label: '对话模型', name: this.currentModel().shortName, status: this.chatReleasing ? '释放中' : '加载中' })
+    }
+    if (this.decisionRuntimeState === 'loading') {
+      rows.push({ label: '决策模型', name: this.selectedDecisionModel().shortName, status: '加载中' })
+    }
+    if (this.embeddingLoading) {
+      rows.push({ label: '向量模型', name: this.selectedEmbeddingModel()?.shortName ?? '向量模型', status: '加载中' })
+    }
+    if (this.rerankLoading) {
+      rows.push({ label: '重排模型', name: this.selectedReranker()?.shortName ?? '重排模型', status: '加载中' })
+    }
+    for (const entry of this.loadedModelEntries()) {
+      if ((entry.type === 'chat' && this.modelLoading) || (entry.type === 'decision' && this.decisionRuntimeState === 'loading') ||
+        (entry.type === 'embedding' && this.embeddingLoading) || (entry.type === 'rerank' && this.rerankLoading)) continue
+      let status = '就绪'
+      if (entry.type === 'chat') {
+        if (this.localBenchmarkRunning) status = '测速中'
+        else if (this.generating) status = this.generationStopping ? '正在停止' : '生成中'
+      } else {
+        const activity = entry.type === 'decision' ? this.decisionRuntimeState :
+          entry.type === 'embedding' ? this.embedder.activity : this.reranker.activity
+        if (activity === 'releasing') status = '释放中'
+        else if (activity === 'running' || this.apiRequestKind === entry.type) status = '处理中'
+      }
+      rows.push({ label: entry.category + '模型', name: entry.name, status })
+    }
+    if (rows.length === 0) {
+      rows.push({ label: '所选对话模型', name: this.currentModel().shortName, status: '未加载' })
+    }
+    return rows
   }
 
   async refreshModelTrialHistory(): Promise<void> {
@@ -4558,7 +4615,7 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
     const threads = this.nativeService.modelThreadInfo()
     const loaded = this.cliLoaded(type)
     const requested = type === 'chat' ? threads.chat.requested : type === 'rerank' ? threads.rerank.requested :
-      type === 'embedding' ? this.embedder.threads : this.decisionLoadedThreads
+      type === 'embedding' ? this.embedder.requestedThreads : this.decisionLoadedThreads
     const actual = type === 'chat' ? threads.chat.actual : type === 'rerank' ? threads.rerank.actual :
       type === 'embedding' ? this.embedder.threads : this.cliDecisionActualThreads
     return { type, loaded: loaded !== undefined, id: loaded?.id ?? '', name: loaded?.name ?? '',

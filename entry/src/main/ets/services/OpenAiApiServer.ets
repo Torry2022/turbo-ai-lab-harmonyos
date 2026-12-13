@@ -906,11 +906,12 @@ export class OpenAiApiServer {
   }
 
   private sendRuntime(state: HttpConnectionState): void {
+    const inferenceBusy = this.activeClientId >= 0 || this.rerankConnection !== undefined || this.embeddingConnection !== undefined
     this.callbacks.runtimeSnapshot().then((snapshot: ApiRuntimeSnapshot) => {
       if (state.closed) return
       const payload: ApiRuntimeResponse = {
         object: 'turbo.runtime',
-        service: { target: 'all', inferenceBusy: this.activeClientId >= 0 || this.rerankConnection !== undefined || this.embeddingConnection !== undefined },
+        service: { target: 'all', inferenceBusy },
         chatModel: snapshot.chatModel,
         rerankModel: snapshot.rerankModel,
         embeddingModel: snapshot.embeddingModel,

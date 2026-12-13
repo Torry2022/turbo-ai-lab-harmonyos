@@ -146,7 +146,9 @@ const { RuntimeStatsService } = compile('entry/src/main/ets/services/RuntimeStat
   server.route(state, request('GET', 'wrong')); await tick();
   assert.equal(status, 401); assert.equal(snapshots, 0);
   server.activeClientId = 42;
-  server.route(state, request()); await tick();
+  server.route(state, request());
+  server.activeClientId = -1;
+  await tick();
   assert.equal(status, 200); assert.equal(payload.service.inferenceBusy, true);
   assert.equal(payload.chatModel.loaded, false, 'Metrics route does not require a loaded model');
   assert.equal(payload.metrics.appCpuPercent, 12.5);
