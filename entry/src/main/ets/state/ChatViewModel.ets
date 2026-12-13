@@ -374,6 +374,7 @@ export class ChatViewModel {
   private startupSettingsReady: boolean = false
   private startupCatalogReady: boolean = false
   private startupLoadStarted: boolean = false
+  private readonly invalidApiPortMessage: string = '端口应为 1024 至 65535'
   private readonly apiServerPreferenceName: string = 'api-server-settings'
   private readonly apiServerPortPreferenceKey: string = 'port'
   private readonly apiServerRequireKeyPreferenceKey: string = 'require-key'
@@ -1262,6 +1263,9 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
       return
     }
     this.apiServerPortInput = value.replace(/[^0-9]/g, '').substring(0, 5)
+    if (this.apiServerStatus === this.invalidApiPortMessage + '。' && this.validApiPort(this.apiServerPort())) {
+      this.apiServerStatus = 'API 服务未启动'
+    }
     this.apiServerAddress = `http://设备局域网 IP:${this.apiServerPortInput.length > 0 ? this.apiServerPortInput : '8080'}`
     this.saveApiServerSettings()
     this.notify()
@@ -1270,7 +1274,7 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
   confirmApiPort(): void {
     if (this.apiServerRunning || this.apiServerStarting) return
     const port = this.apiServerPort()
-    this.settingFeedback(port >= 1 && port <= 65535 ? '下次启动 API 服务时使用此端口' : '端口应为 1 至 65535')
+    this.settingFeedback(this.validApiPort(port) ? '下次启动 API 服务时使用此端口' : this.invalidApiPortMessage)
   }
 
   updateApiServerRequireKey(value: boolean): void {
@@ -1322,8 +1326,8 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
       return
     }
     const port = this.apiServerPort()
-    if (port < 1024 || port > 65535) {
-      this.apiServerStatus = '端口应为 1024 至 65535。'
+    if (!this.validApiPort(port)) {
+      this.apiServerStatus = this.invalidApiPortMessage + '。'
       this.notify()
       return
     }
@@ -4797,6 +4801,10 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
       return this.cliApiState()
     }
     throw new CliControlError(404, 'unsupported_command', '设备不支持此命令。')
+  }
+
+  private validApiPort(port: number): boolean {
+    return port >= 1024 && port <= 65535
   }
 
   private apiServerPort(): number {

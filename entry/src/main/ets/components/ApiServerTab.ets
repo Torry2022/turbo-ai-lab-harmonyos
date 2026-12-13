@@ -77,6 +77,9 @@ export struct ApiServerTab {
 
   private serviceStatusColor(): ResourceColor {
     if (this.apiServerStarting) return $r('app.color.text_secondary')
+    if (this.apiServerRunning && this.apiServerStatus === 'API 服务运行中，请保持应用在前台') {
+      return $r('app.color.status_warning')
+    }
     if (this.apiServerStatus !== 'API 服务运行中' && this.apiServerStatus !== 'API 服务未启动') {
       return $r('app.color.status_error_alt')
     }

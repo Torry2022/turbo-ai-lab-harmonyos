@@ -30,6 +30,16 @@ vm.runInNewContext(ts.transpileModule(ast.statements.find(ts.isClassDeclaration)
 }).outputText, context);
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const tabSource = fs.readFileSync(path.join(__dirname, '../entry/src/main/ets/components/ApiServerTab.ets'), 'utf8').replace(/\r\n/g, '\n');
+const colorSource = tabSource.slice(tabSource.indexOf('  private serviceStatusColor('), tabSource.indexOf('  private logItems('));
+const Status = vm.runInNewContext(ts.transpileModule('class Status { ' + colorSource + ' }', {
+  compilerOptions: { target: ts.ScriptTarget.ES2020 }
+}).outputText + '\nStatus', { $r: key => key });
+const service = new Status();
+service.apiServerRunning = true;
+service.apiServerStatus = 'API 服务运行中，请保持应用在前台';
+assert.equal(service.serviceStatusColor(), 'app.color.status_warning');
+service.apiServerStatus = '停止 API 服务失败';
+assert.equal(service.serviceStatusColor(), 'app.color.status_error_alt');
 const capabilityMethods = tabSource.slice(tabSource.indexOf('  private capabilityModel('), tabSource.indexOf('  @Builder\n  private CapabilityHeader('));
 const Capability = vm.runInNewContext(ts.transpileModule(`class Capability { ${capabilityMethods} }`, {
   compilerOptions: { target: ts.ScriptTarget.ES2020 }
@@ -111,7 +121,6 @@ console.log('PASS service capabilities use loaded models and runtime states with
     start: () => { starts++; return new Promise((resolve, reject) => { resolveStart = resolve; rejectStart = reject; }); },
     stop: async () => { stops++; }
   };
-  view.evidenceOwnerId = 'test-owner';
   view.setApiServerEnabled(true);
   assert.equal(starts, 1);
   assert.equal(prompted, 0);
@@ -136,6 +145,30 @@ console.log('PASS service capabilities use loaded models and runtime states with
   assert.equal(view.apiServerRunning, false);
   assert.equal(view.apiServerStarting, false);
   assert.match(view.apiServerStatus, /port occupied/);
+  const portView = new context.exports.ChatViewModel();
+  let feedback, started;
+  portView.notify = portView.saveApiServerSettings = () => {};
+  portView.settingFeedback = value => { feedback = value; };
+  portView.apiServerRequireKey = false;
+  portView.apiServer = { start: async config => { started = config.port; return 'test'; }, stop: async () => {} };
+  for (const port of [80, 1023, 1024, 65535, 65536]) {
+    started = undefined;
+    const valid = port >= 1024 && port <= 65535;
+    portView.updateApiServerPort(String(port));
+    portView.confirmApiPort();
+    assert.equal(feedback, valid ? '下次启动 API 服务时使用此端口' : '端口应为 1024 至 65535');
+    await portView.setApiServerEnabled(true);
+    assert.equal(started, valid ? port : undefined);
+    if (valid) await portView.setApiServerEnabled(false);
+  }
+  assert.equal(portView.apiServerStatus, '端口应为 1024 至 65535。');
+  portView.updateApiServerPort('1023');
+  assert.equal(portView.apiServerStatus, '端口应为 1024 至 65535。');
+  portView.updateApiServerPort('8080');
+  assert.equal(portView.apiServerStatus, 'API 服务未启动');
+  portView.apiServerStatus = '生成 API Key 失败';
+  portView.updateApiServerPort('8081');
+  assert.equal(portView.apiServerStatus, '生成 API Key 失败');
   view.apiServerPortInput = '0';
   view.setApiServerEnabled(true);
   assert.equal(starts, 2);
