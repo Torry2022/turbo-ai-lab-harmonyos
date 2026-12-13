@@ -163,6 +163,8 @@ export class ChatViewModel {
   frequencyPenalty: number = DEFAULT_FREQUENCY_PENALTY
   presencePenalty: number = DEFAULT_PRESENCE_PENALTY
   penaltyWindow: number = DEFAULT_PENALTY_WINDOW
+  private chatLoadCheckSerial: number = 0
+  private loadedModelThreads: number = 0
   private loadedModelPath: string = ''
   private decisionLoadedThreads: number = 0
   private rerankLoadedThreads: number = 0
@@ -217,6 +219,7 @@ export class ChatViewModel {
   showModelMarketDialog: boolean = false
   modelMarketSearchText: string = ''
   modelMarketCapabilityFilter: string = MODEL_CATALOG_FILTER_ALL
+  private marketInstallCheckSerial: number = 0
   modelMarketInstalledIds: string[] = []
   modelCatalogRefreshing: boolean = false
   modelCatalogStatus: string = '正在读取模型目录...'
@@ -1428,8 +1431,6 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
     this.applyCurrentModelStorageStats()
     this.prepareImportedModelEditor(model.id)
     this.resetGenerationSettings(false)
-    this.session.resetForModelSwitch(model.shortName)
-    this.syncMessages()
     this.runtimeConfigDirty = false
     this.resetLoadedModel(`已切换至 ${model.shortName}，请加载模型。`)
     this.notify()
@@ -1439,9 +1440,10 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
     if (!this.modelManager.updateModelPath(value)) {
       return
     }
+    this.chatLoadCheckSerial++
     this.refreshThinkingMode()
     this.runtimeConfigDirty = this.loaded && (this.modelPath !== this.loadedModelPath ||
-      this.threadNum !== this.nativeService.modelThreadInfo().chat.actual)
+      this.threadNum !== this.loadedModelThreads)
     this.setStatus(this.loaded ? '运行配置已修改，重新加载后生效。' : '运行配置已修改，下次加载时生效。', 'neutral')
     this.notify()
   }
@@ -1581,9 +1583,10 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
     if (this.threadNum === nextThreadNum) {
       return
     }
+    this.chatLoadCheckSerial++
     this.threadNum = nextThreadNum
     this.runtimeConfigDirty = this.loaded && (this.modelPath !== this.loadedModelPath ||
-      this.threadNum !== this.nativeService.modelThreadInfo().chat.actual)
+      this.threadNum !== this.loadedModelThreads)
     this.notify()
   }
 
@@ -1721,8 +1724,6 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
         const model = this.modelManager.switchModel(addedProfile.id, this.filesDir)
         this.prepareImportedModelEditor(model.id)
         this.resetGenerationSettings(false)
-        this.session.resetForModelSwitch(model.shortName)
-        this.syncMessages()
         this.resetLoadedModel(`已添加 ${result.addedProfiles.length} 个模型，请加载 ${model.shortName}。`)
         this.modelImportMessage = `已添加 ${result.addedProfiles.length} 个模型，请加载 ${model.shortName}。`
         if (result.errors.length > 0) {
@@ -1879,6 +1880,7 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
 
     const deletingCurrent = this.selectedModelId === modelId
     if (deletingCurrent) {
+      this.chatLoadCheckSerial++
       this.stopApiServerForModelChange(false)
     }
     this.modelLifecycleService.deleteModel(this.filesDir, profile, deletingCurrent && this.loaded)
@@ -1913,6 +1915,7 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
   }
 
   refreshModelMarketInstallStates(): void {
+    const serial = ++this.marketInstallCheckSerial
     const installedIds: string[] = []
     const checks = this.modelCatalogService.knownItems().map(async (item: ModelCatalogItem) => {
       try {
@@ -1926,6 +1929,7 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
       } catch (_) {}
     })
     Promise.all(checks).then(() => {
+      if (serial !== this.marketInstallCheckSerial) return
       this.modelMarketInstalledIds = installedIds
       this.notify()
     }).catch((_err: Error) => {
@@ -1947,7 +1951,7 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
     }
     const allIds = this.modelManager.modelOrderIds()
     const nextOrder = reorderVisibleModelIds(allIds, visibleIds, modelId, nextIndex)
-    this.modelManager.setModelOrder(nextOrder, this.filesDir)
+    this.modelManager.setModelOrder(nextOrder)
     this.saveModelOrder()
     this.notify()
   }
@@ -2024,6 +2028,7 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
     }
     await this.modelCatalogService.removeInstalled(this.filesDir, catalogItemId)
     this.modelManager.updateCatalogProfiles(this.modelCatalogService.profiles(), this.filesDir)
+    this.marketInstallCheckSerial++
     this.modelMarketInstalledIds = this.modelMarketInstalledIds.filter((itemId: string) => itemId !== catalogItemId)
   }
 
@@ -2095,6 +2100,14 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
     this.notify()
   }
 
+  private updateChatModelNotice(message: string, announce: boolean): void {
+    const emptyChat = this.session.messages.every((item: ChatMessage) => item.kind === 'notice')
+    if (!emptyChat && !announce) return
+    if (emptyChat) this.session.messages = []
+    this.session.appendMessage('assistant', message, '', false)
+    this.syncMessages()
+  }
+
   async unloadModel(announce: boolean = true): Promise<void> {
     if (this.rejectWhileModelScanning()) {
       return
@@ -2102,6 +2115,7 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
     if (this.busy || this.modelLoading || this.apiServerStarting) {
       return
     }
+    this.chatLoadCheckSerial++
     this.cancelSpeechRecognition(false)
     this.stopApiServerForModelChange(false)
     this.titleService.pause()
@@ -2121,11 +2135,7 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
     this.busy = false
     this.setStatus('模型已释放', 'neutral')
     this.modelLoadMessage = '模型已从内存中释放，可重新加载。'
-    if (announce) {
-      this.session.appendMessage('assistant',
-        `${this.currentModel().shortName} 已从内存中释放。当前不会继续占用推理内存；如需继续对话，请在模型页重新加载该模型，或切换并加载其他模型。`, '', false)
-      this.syncMessages()
-    }
+    this.updateChatModelNotice(this.currentModel().shortName + ' 已从内存中释放。如需继续对话，请重新加载模型。', announce)
     this.refreshStats()
     this.notify()
   }
@@ -2710,7 +2720,7 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
   async runDecision(state: string, type: string, instruction: string, options: string[],
     labels: string[] = [], descriptions: string[] = [], imageUri: string = ''): Promise<string> {
     if (this.busy || this.modelLoading || this.reranker.busy) throw new Error('当前模型任务尚未结束')
-    if (!isDecisionLoaded()) throw new Error('请先在模型页加载决策模型')
+    if (!isDecisionLoaded()) throw new Error('请先加载决策模型')
     this.busy = true
     this.notify()
     try {
@@ -2773,11 +2783,17 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
     this.modelLoadFailure = attempt
     this.lastModelLoadIssue = attempt
     this.modelLoadMessage = this.modelLoadIssueMessage(attempt)
+    if (attempt?.modelType === 'chat' && !this.loaded) this.updateChatModelNotice(this.modelLoadMessage, false)
   }
 
   private modelLoadIssueMessage(attempt?: ModelLoadAttempt): string {
     if (attempt?.outcome === 'interrupted') return '上次加载未完成，可以重新加载。'
-    return attempt?.stage === 'checking' ? '请检查模型文件和配置后重试。' : '模型未能完成加载，可以重新加载。'
+    const checking = attempt?.stage === 'checking'
+    if (attempt?.modelType === 'chat') {
+      const state = this.loaded ? `${this.currentModel().shortName} 仍可使用。` : '当前未加载对话模型。'
+      return state + (checking ? '请检查模型文件和配置后重试。' : '请重试或选择其他对话模型。')
+    }
+    return checking ? '请检查模型文件和配置后重试。' : '模型未能完成加载，可以重新加载。'
   }
 
   private reportChatModelCheckFailure(model: ModelProfile, error: Error, showDialog: boolean): void {
@@ -2990,8 +3006,9 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
       return
     }
     const model = this.currentModel()
-    this.ensureCurrentModelInstalled().then((installed: boolean) => {
-      if (!installed) {
+    const isCurrent = this.beginChatLoadCheck()
+    this.ensureCurrentModelInstalled(isCurrent).then((installed: boolean) => {
+      if (!isCurrent() || !installed) {
         return
       }
       this.modelLoadTarget = 'chat'
@@ -3002,13 +3019,13 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
       this.notify()
       if (autoStart) {
         setTimeout(() => {
-          if (this.showModelLoadDialog && !this.loaded && !this.modelLoading) {
+          if (isCurrent() && this.showModelLoadDialog && this.modelLoadTarget === 'chat' && !this.loaded && !this.modelLoading) {
             this.startModelLoad()
           }
         }, 350)
       }
     }).catch((err: Error) => {
-      this.reportChatModelCheckFailure(model, err, true)
+      if (isCurrent()) this.reportChatModelCheckFailure(model, err, true)
     })
   }
 
@@ -3156,13 +3173,14 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
       return
     }
     const model = this.currentModel()
-    this.ensureCurrentModelInstalled().then((installed: boolean) => {
-      if (!installed) {
+    const isCurrent = this.beginChatLoadCheck()
+    this.ensureCurrentModelInstalled(isCurrent).then((installed: boolean) => {
+      if (!isCurrent() || !installed) {
         return
       }
       this.startModelLoad()
     }).catch((err: Error) => {
-      this.reportChatModelCheckFailure(model, err, true)
+      if (isCurrent()) this.reportChatModelCheckFailure(model, err, true)
     })
   }
 
@@ -3178,8 +3196,9 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
     this.busy = true
     this.notify()
     const model = this.currentModel()
-    this.ensureCurrentModelInstalled().then((installed: boolean) => {
-      if (!installed) {
+    const isCurrent = this.beginChatLoadCheck()
+    this.ensureCurrentModelInstalled(isCurrent).then((installed: boolean) => {
+      if (!isCurrent() || !installed) {
         this.busy = false
         this.notify()
         return
@@ -3194,6 +3213,10 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
       this.startModelLoad(true, false)
     }).catch((err: Error) => {
       this.busy = false
+      if (!isCurrent()) {
+        this.notify()
+        return
+      }
       this.reportChatModelCheckFailure(model, err, true)
     })
   }
@@ -3213,12 +3236,15 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
     if (this.showBuiltinModelInstallDialog) {
       return
     }
+    this.chatLoadCheckSerial++
     this.busy = true
     this.modelLoading = true
     this.modelLoadTarget = 'chat'
     this.threadNum = this.threadsForModelLoad(this.threadNum)
     const model = this.currentModel()
-    this.beginLoadDiagnostics(model, this.modelPath === `${this.filesDir}/${model.directoryName}/config.json` &&
+    const configPath = this.modelPath
+    const threads = this.threadNum
+    this.beginLoadDiagnostics(model, configPath === `${this.filesDir}/${model.directoryName}/config.json` &&
       model.source !== 'imported')
     this.showModelLoadDialog = showProgressDialog
     this.setStatus(`正在加载 ${this.currentModel().shortName}...`, 'neutral')
@@ -3228,9 +3254,9 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
 
     await this.modelLifecycleService.loadModel(
       this.filesDir,
-      this.currentModel(),
-      this.modelPath,
-      this.threadNum,
+      model,
+      configPath,
+      threads,
       this.maxNewTokens,
       this.currentGenerationSettings(),
       (stage) => { this.modelLoadDiagnostics.markStage(stage) }
@@ -3240,18 +3266,16 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
       }
       this.modelLoadDiagnostics.finish()
       this.loaded = loaded
-      this.loadedModelPath = this.modelPath
+      this.loadedModelThreads = threads
+      this.loadedModelPath = configPath
       this.refreshThinkingMode()
-      this.runtimeConfigDirty = false
+      this.runtimeConfigDirty = this.modelPath !== configPath || this.threadNum !== threads
       this.setStatus(`${this.currentModel().shortName} 已加载`, 'success')
       this.modelLoadMessage = `${this.currentModel().shortName} 加载完成，可以开始聊天。`
-      if (showProgressDialog && !announceReady) this.toastCallback('运行配置已应用')
+      if (showProgressDialog && !announceReady && !this.runtimeConfigDirty) this.toastCallback('运行配置已应用')
       this.stopModelLoadTimer()
       this.modelLoadElapsedSeconds = Math.floor((Date.now() - this.modelLoadStartedAt) / 1000)
-      if (announceReady) {
-        this.session.appendMessage('assistant', `${this.currentModel().shortName} 加载完成，现在可以开始提问。`, '', false)
-        this.syncMessages()
-      }
+      this.updateChatModelNotice(model.shortName + ' 加载完成，现在可以开始提问。', announceReady)
       this.busy = false
       this.modelLoading = false
       this.refreshStats()
@@ -3983,6 +4007,9 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
   }
 
   private resetLoadedModel(status: string): void {
+    this.chatLoadCheckSerial++
+    this.session.resetForModelSwitch(this.currentModel().shortName)
+    this.syncMessages()
     this.refreshThinkingMode()
     this.stopApiServerForModelChange(false)
     if (this.loaded) {
@@ -4007,7 +4034,16 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
     this.setApiServerEnabled(true)
   }
 
-  private ensureCurrentModelInstalled(): Promise<boolean> {
+  private beginChatLoadCheck(): () => boolean {
+    const serial = ++this.chatLoadCheckSerial
+    const id = this.selectedModelId
+    const path = this.modelPath
+    const threads = this.threadNum
+    return () => serial === this.chatLoadCheckSerial && this.selectedModelId === id &&
+      this.modelPath === path && this.threadNum === threads
+  }
+
+  private ensureCurrentModelInstalled(isCurrent: () => boolean): Promise<boolean> {
     const catalogItem = this.modelCatalogService.findInstallItem(this.currentModel().catalogItemId ??
       this.currentModel().downloadId)
     if (catalogItem !== undefined && this.rejectIncompatibleCatalogItem(catalogItem)) {
@@ -4023,6 +4059,7 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
       return Promise.resolve(true)
     }
     return this.modelLifecycleService.isInstalled(this.filesDir, model, this.modelPath).then((installed: boolean) => {
+      if (!isCurrent()) return false
       if (installed) {
         return true
       }
@@ -4338,7 +4375,7 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
         return
       }
       const order = JSON.parse(value.replace(/^\uFEFF/, '')) as string[]
-      this.modelManager.setModelOrder(order, this.filesDir)
+      this.modelManager.setModelOrder(order)
       this.notify()
     }).catch((_err: Error) => {
     })
@@ -4413,7 +4450,9 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
       this.resetGenerationSettings(false)
       this.runtimeConfigDirty = false
     }
+    const isCurrent = this.beginChatLoadCheck()
     this.modelLifecycleService.isInstalled(this.filesDir, profile, this.modelPath).then((installed: boolean) => {
+      if (!isCurrent()) return
       if (!installed) {
         this.setStatus(`${profile.shortName} 未安装，已跳过启动加载`, 'warning')
         this.notify()
@@ -4421,7 +4460,7 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
       }
       this.startModelLoad(false, false)
     }).catch((err: Error) => {
-      this.reportChatModelCheckFailure(profile, err, false)
+      if (isCurrent()) this.reportChatModelCheckFailure(profile, err, false)
     })
   }
 

@@ -2247,6 +2247,122 @@ add('load issue details keep the affected model and route retries to its categor
   view.beginLoadDiagnostics(chat, false);
   assert.equal(view.lastModelLoadIssue, undefined);
 });
+add('the empty chat reflects the last load, including a silent load and a failed retry', async () => {
+  const { ChatViewModel } = load(path.join(ets, 'state/ChatViewModel.ets'));
+  const view = new ChatViewModel();
+  view.notify = view.refreshStats = view.notifyAndScroll = () => {};
+  view.filesDir = '/models';
+  view.modelManager.initialize(view.filesDir);
+  view.appVersionCode = 2006003;
+  view.session.initializeWelcome(view.currentModel().shortName);
+  view.updateInputText('待发送');
+  view.modelLifecycleService.loadModel = async () => true;
+  await view.startModelLoad(false, false);
+  assert.equal(view.loaded, true, view.status);
+  assert.equal(view.session.messages.length, 1);
+  assert.doesNotMatch(view.session.messages[0].content, /请先加载/);
+  assert.match(view.session.messages[0].content, /加载完成/);
+  assert.equal(view.inputText, '待发送');
+  view.reportChatModelCheckFailure(view.currentModel(), new Error('missing config'), true);
+  assert.match(view.modelLoadMessage, /仍可使用/);
+  view.modelLifecycleService.reset = async () => {};
+  await view.unloadModel(false);
+  assert.equal(view.session.messages.length, 1);
+  assert.match(view.session.messages[0].content, /已释放|已从内存中释放/);
+  assert.equal(view.inputText, '待发送');
+  view.reportChatModelCheckFailure(view.currentModel(), new Error('missing config'), true);
+  assert.match(view.modelLoadMessage, /未加载对话模型/);
+  assert.equal(view.modelLoadDialogCanStart(), true);
+  assert.match(view.session.messages[0].content, /未加载对话模型/);
+  view.session.appendMessage('user', '之前的问题');
+  view.session.appendMessage('assistant', '之前的回答');
+  const history = JSON.stringify(view.session.messages);
+  await view.startModelLoad(false, false);
+  assert.equal(view.loaded, true);
+  await view.unloadModel(false);
+  assert.equal(JSON.stringify(view.session.messages), history);
+  assert.equal(view.inputText, '待发送');
+});
+add('only the latest request for the selected model and configuration can finish its install check', async () => {
+  const { ChatViewModel } = load(path.join(ets, 'state/ChatViewModel.ets'));
+  const tick = () => new Promise(resolve => setImmediate(resolve));
+  for (const mode of ['load', 'dialog', 'startup', 'path', 'reselect', 'repeat', 'reload']) {
+    for (const outcome of ['ready', 'missing', 'error']) {
+      const view = new ChatViewModel();
+      view.notify = view.refreshStats = () => {};
+      view.appVersionCode = 2006003;
+      view.modelManager.initialize('/models');
+      const first = 'qwen3-4b-instruct';
+      view.modelManager.switchModel(first, '/models');
+      view.filesDir = '/models';
+      const calls = [], checks = [];
+      view.modelLifecycleService.isInstalled = () => new Promise((resolve, reject) => checks.push({ resolve, reject }));
+      view.startModelLoad = () => calls.push(view.selectedModelId);
+      view.openBuiltinModelInstallDialog = () => calls.push('download');
+      view.reportChatModelCheckFailure = () => calls.push('error');
+      if (mode === 'startup') {
+        Object.assign(view, { startupCatalogReady: true, startupSettingsReady: true,
+          startupAutoLoadEnabled: true, startupModelId: first });
+        view.tryStartStartupModelLoad();
+      } else if (mode === 'dialog') view.openModelLoadDialog();
+      else if (mode === 'reload') { view.loaded = true; view.applyRuntimeConfigAndLoad(); }
+      else view.loadModel();
+      assert.equal(checks.length, 1, mode);
+      if (mode === 'path' || mode === 'reload') {
+        const path = view.modelPath;
+        view.updateModelPath('/other/config.json');
+        view.updateModelPath(path);
+      } else if (mode === 'repeat') {
+        view.loadModel();
+        checks[1].resolve(true);
+        await tick();
+      } else {
+        view.switchModel('minicpm5-1b');
+        if (mode === 'reselect') view.switchModel(first);
+      }
+      if (outcome === 'error') checks[0].reject(new Error('old check'));
+      else checks[0].resolve(outcome === 'ready');
+      await tick();
+      assert.deepEqual(calls, mode === 'repeat' ? [first] : [], mode + ' ' + outcome);
+      assert.equal(view.showModelLoadDialog, false);
+      assert.equal(view.busy, false);
+      assert.equal(view.loaded, mode === 'reload');
+    }
+  }
+});
+add('custom configuration survives reordering and refresh while loads record the submitted path', async () => {
+  const { ChatViewModel } = load(path.join(ets, 'state/ChatViewModel.ets'));
+  const view = new ChatViewModel();
+  view.notify = view.refreshStats = () => {};
+  view.appVersionCode = 2006003;
+  view.filesDir = '/models';
+  view.modelManager.initialize(view.filesDir);
+  const id = view.selectedModelId;
+  const config = '/models/variant/config.json';
+  view.updateModelPath(config);
+  view.moveModelToIndex('minicpm5-1b', 0);
+  assert.equal(view.modelProfiles()[0].id, 'minicpm5-1b');
+  assert.equal(view.selectedModelId, id);
+  assert.equal(view.modelPath, config);
+  view.modelManager.updateImportedProfiles([], view.filesDir);
+  assert.equal(view.modelPath, config);
+  let finish;
+  view.modelLifecycleService.loadModel = async (_dir, model, path) => {
+    assert.equal(model.id, id);
+    assert.equal(path, config);
+    return new Promise(resolve => { finish = resolve; });
+  };
+  const pending = view.startModelLoad(false, false);
+  view.modelManager.updateCatalogProfiles([], view.filesDir);
+  assert.equal(view.modelPath, config);
+  view.updateModelPath('/models/pending/config.json');
+  finish(true);
+  await pending;
+  assert.equal(view.loadedModelPath, config);
+  assert.equal(view.runtimeConfigDirty, true);
+  view.updateModelPath(config);
+  assert.equal(view.runtimeConfigDirty, false);
+});
 add('model loads use the slider thread limit and announce an existing adjustment once', async () => {
   const { ChatViewModel } = load(path.join(ets, 'state/ChatViewModel.ets'));
   const decision = load(path.join(ets, 'services/DecisionService.ets'));

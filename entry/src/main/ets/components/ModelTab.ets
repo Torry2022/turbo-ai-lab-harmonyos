@@ -443,7 +443,7 @@ export struct ModelTab {
         })
         .width('100%')
         Text(this.viewModel.modelPageCategory === 'decision' ?
-          '加载后可点“进入决策”试用。在“API 服务”页开启服务后，可按调用说明从其他应用发起决策请求' :
+          '安装后可点“进入决策”试用，也可加载模型并开启 API 服务，供其他应用调用' :
           this.viewModel.modelPageCategory === 'embedding' ?
             '将文本转换为向量。在“API 服务”页开启服务后，可按调用说明从其他应用提交文本' :
           this.viewModel.modelPageCategory === 'rerank' ?
@@ -650,7 +650,7 @@ export struct ModelTab {
         .fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
       Text('是非判断：回答一个是或否的问题')
         .fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
-      Text('先加载决策模型，再进入决策界面填写输入和任务说明，或通过 API 调用。使用完毕可释放模型')
+      Text('在“决策试用”中填写输入和任务说明，模型尚未加载时可直接在窗口内加载')
         .fontSize(11).lineHeight(17).fontColor($r('app.color.text_muted')).width('100%')
     }
     .width('100%').alignItems(HorizontalAlign.Start).padding(12)

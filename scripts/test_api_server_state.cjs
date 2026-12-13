@@ -158,7 +158,7 @@ console.log('PASS service capabilities use loaded models and runtime states with
   context.loadDecision = () => new Promise(resolve => { resolveLoad = () => { decisionLoaded = true; resolve(); }; });
   context.decide = () => new Promise((resolve, reject) => { resolveDecision = resolve; rejectDecision = reject; });
   context.releaseDecision = async () => { releaseCalls++; decisionLoaded = false; };
-  await assert.rejects(view.runDecision('x', 'choice', 'q', ['a','b']), /先在模型页加载/);
+  await assert.rejects(view.runDecision('x', 'choice', 'q', ['a','b']), /请先加载决策模型/);
   const loading = view.loadDecisionModel();
   assert.equal(view.busy, true);
   assert.equal(view.modelLoadTarget, 'decision');

@@ -10,7 +10,7 @@ const names = [
   'releaseRerankModel', 'reloadDecisionModel', 'reloadRerankModel',
   'decisionRuntimeChanged', 'decisionRuntimeHint', 'rerankRuntimeChanged',
   'rerankRuntimeHint', 'applyRuntimeConfigAndLoad', 'threadConfigHint',
-  'tryStartStartupModelLoad'
+  'tryStartStartupModelLoad', 'beginChatLoadCheck', 'chatLoadCheckSerial'
 ];
 const methods = cls.members.filter(n => n.name && names.includes(n.name.getText(ast))).map(n=>n.getText(ast)).join('\n');
 let decision = {id:'loaded-decision'}, failRelease = false;

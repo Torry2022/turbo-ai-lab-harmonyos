@@ -651,8 +651,9 @@ struct Index {
         onCompactHistoryChange: (open: boolean): void => { this.setPhoneHistoryOpen(open) },
         leadingInset: this.windowWidth >= 840 ? this.pagePadding() : 0,
         onRequestModel: () => {
+          this.viewModel.updateModelPageCategory('chat')
           this.changeTab(1)
-          this.showToast('请先加载模型', 1800)
+          if (!this.viewModel.loaded) this.showToast('请先加载模型', 1800)
         },
         onViewContext: () => { this.shownContext = this.viewModel.contextForCurrentConversation() },
         viewModel: this.viewModel,

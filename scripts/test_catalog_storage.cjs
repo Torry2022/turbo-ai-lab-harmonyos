@@ -765,6 +765,7 @@ async function main() {
     const old = { id: 'int8' }, current = { id: 'int8', variantGroup: 'decision' };
     const other = { id: 'int4', variantGroup: 'decision' };
     const subject = new Subject();
+    subject.marketInstallCheckSerial = 0;
     let checks = [];
     Object.assign(subject, {
       modelCatalogService: {
@@ -781,6 +782,18 @@ async function main() {
     await new Promise(setImmediate);
     assert.deepEqual(Array.from(subject.modelMarketInstalledIds), ['int8']);
     assert.deepEqual(checks, [old, other, current]);
+    subject.modelCatalogService.knownItems = () => [other];
+    for (const installed of [false, true]) {
+      const pending = [];
+      subject.builtinModelInstallService.isCatalogItemInstalled = () => new Promise(resolve => pending.push(resolve));
+      subject.refreshModelMarketInstallStates();
+      subject.refreshModelMarketInstallStates();
+      pending[1](installed);
+      await new Promise(setImmediate);
+      pending[0](!installed);
+      await new Promise(setImmediate);
+      assert.deepEqual(Array.from(subject.modelMarketInstalledIds), installed ? ['int4'] : []);
+    }
   });
   await check('specialized catalogs stay out of conversation profiles and resolve rerankers without chat templates', async () => {
     const { parseOfficialRerankerCatalog } = load(path.join(sourceRoot, 'utils/officialModelCatalog.ets'));

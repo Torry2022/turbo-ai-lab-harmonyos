@@ -64,16 +64,15 @@ export class ModelManager {
     this.modelPath = this.defaultConfigPath(filesDir, this.currentModel())
   }
 
-  setModelOrder(order: string[], filesDir: string): void {
+  setModelOrder(order: string[]): void {
     this.modelOrder = order
-    this.modelPath = this.defaultConfigPath(filesDir, this.currentModel())
   }
 
   modelOrderIds(): string[] {
     return this.profiles().map((profile: ModelProfile) => profile.id)
   }
 
-  moveProfile(modelId: string, targetIndex: number, filesDir: string): boolean {
+  moveProfile(modelId: string, targetIndex: number): boolean {
     const profiles = this.profiles()
     const currentIndex = profiles.findIndex((profile: ModelProfile) => profile.id === modelId)
     if (currentIndex < 0) {
@@ -87,26 +86,28 @@ export class ModelManager {
     const moved = nextIds.splice(currentIndex, 1)[0]
     nextIds.splice(nextIndex, 0, moved)
     this.modelOrder = nextIds
-    this.modelPath = this.defaultConfigPath(filesDir, this.currentModel())
     return true
   }
 
   updateImportedProfiles(importedProfiles: ModelProfile[], filesDir: string): void {
+    const previous = this.currentModel()
     this.importedProfiles = importedProfiles
-    const current = this.currentModel()
-    if (current.id !== this.selectedModelId) {
-      this.selectedModelId = DEFAULT_MODEL_ID
-    }
-    this.modelPath = this.defaultConfigPath(filesDir, this.currentModel())
+    this.reconcileSelection(previous, filesDir)
   }
 
   updateCatalogProfiles(catalogProfiles: ModelProfile[], filesDir: string): void {
+    const previous = this.currentModel()
     this.catalogProfiles = catalogProfiles
+    this.reconcileSelection(previous, filesDir)
+  }
+
+  private reconcileSelection(previous: ModelProfile, filesDir: string): void {
     const current = this.currentModel()
     if (current.id !== this.selectedModelId) {
-      this.selectedModelId = DEFAULT_MODEL_ID
+      this.switchModel(DEFAULT_MODEL_ID, filesDir)
+    } else if (current.id !== previous.id || this.modelPath === this.defaultConfigPath(filesDir, previous)) {
+      this.modelPath = this.defaultConfigPath(filesDir, current)
     }
-    this.modelPath = this.defaultConfigPath(filesDir, this.currentModel())
   }
 
   addImportedProfile(profile: ModelProfile, filesDir: string): void {
