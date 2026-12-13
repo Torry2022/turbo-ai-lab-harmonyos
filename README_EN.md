@@ -52,6 +52,12 @@ The project can serve as a development and integration reference for local AI ap
 
 ## Recent Highlights
 
+### v2.6.3 — Chat drafts, model loading and monitoring
+
+- **Chat drafts.** Each conversation keeps its unsent text and images when you switch chats or models while the app is running. You can start typing the next question as soon as you send one. When you resend a question, your edits are preserved if the input exceeds the context window or you cancel before generation starts.
+- **Model loading.** Once you switch models, an earlier installation check can no longer start a load or prompt you to download a model. Reordering models or refreshing the catalog preserves custom configuration paths.
+- **Runtime status.** Monitor shows the state of each model. Use `/turbo/runtime` or Turbo CLI to check the thread count requested at load time and the actual CPU parallelism limit.
+
 ### v2.6.2 — Inference timing and decision trial improvements
 
 - **Inference timing.** The speed test shows MNN decode speed, while chat shows the app’s output speed. Run details include time to first token (TTFT) and a timing breakdown.
