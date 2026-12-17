@@ -90,23 +90,29 @@ test('long questions retain both the opening and final request within a bounded 
   r.messages[0].content='问题开头：'+ '😀背景材料'.repeat(180)+'最后请求：比较两款手机的续航。';
   r.messages[1].content='<think>不应进入标题材料</think>'+'回答开头：'+'详细说明'.repeat(100)+'最后结论：优先选择续航更长的一款。';
   const prompt=prepareConversationTitle(r).turns[1].content;
-  const question=prompt.split('<用户问题>\n')[1].split('\n</用户问题>')[0];
-  const answer=prompt.split('<助手回答>\n')[1].split('\n</助手回答>')[0];
-  for(const [value,limit,opening,ending] of [
-    [question,512,'问题开头：','最后请求：比较两款手机的续航。'],
-    [answer,256,'回答开头：','最后结论：优先选择续航更长的一款。']
-  ]) {
-    assert.ok(value.startsWith(opening)&&value.endsWith(ending));
-    assert.equal(Array.from(value.replace('\n[中间内容省略]\n','')).length,limit);
-    assert.ok(!/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/u.test(value));
-  }
-  assert.ok(!prompt.includes('不应进入标题材料'));
+  const question=prompt.slice('原文：'.length,prompt.lastIndexOf('\n'));
+  assert.ok(question.startsWith('问题开头：')&&question.endsWith('最后请求：比较两款手机的续航。'));
+  assert.equal(Array.from(question.replace('\n[中间内容省略]\n','')).length,512);
+  assert.ok(!/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/u.test(question));
+  assert.ok(!prompt.includes('不应进入标题材料')&&!prompt.includes('回答开头')&&!prompt.includes('最后结论'));
 });
-test('short first turns are complete and unrelated later turns are excluded',()=>{
-  const r=record();r.messages.push({id:3,role:'user',kind:'message',content:'不相关的第二个问题'});
-  const prompt=prepareConversationTitle(r).turns[1].content;
-  assert.ok(prompt.includes(r.messages[0].content)&&prompt.includes(r.messages[1].content));
+test('only the first question supplies title material and determines its signature',()=>{
+  const r=record();
+  r.messages[0].content='请只回答 12 加 15 等于几，不要解释。';
+  r.messages[1].content='27';
+  r.messages.push({id:3,role:'user',kind:'message',content:'不相关的第二个问题'});
+  const request=prepareConversationTitle(r);
+  const prompt=request.turns[1].content;
+  assert.ok(prompt.includes(r.messages[0].content)&&!prompt.includes('27'));
   assert.ok(!prompt.includes('[中间内容省略]')&&!prompt.includes('不相关的第二个问题'));
+  r.messages[1].content='不同回答';
+  r.messages[1].completedAt++;
+  assert.deepEqual(prepareConversationTitle(r),request);
+});
+test('a bare numerical result must not replace the question as title',()=>{
+  for (const text of ['27','“27。”','12 + 15 = 27','-3.5%']) assert.equal(cleanConversationTitle({...finished,text}),'');
+  assert.equal(cleanConversationTitle({...finished,text:'12 + 15 = ?'}),'12 + 15 = ?');
+  assert.equal(cleanConversationTitle({...finished,text:'12 与 15 的加法'}),'12 与 15 的加法');
 });
 test('idle delay and repeated notifications never create duplicate jobs',async()=>{
   const h=scheduler();h.service.enqueue(record());advance(900);h.service.resume();advance(899);assert.equal(h.jobs.length,0);
