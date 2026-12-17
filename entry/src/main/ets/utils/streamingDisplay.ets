@@ -1,65 +1,42 @@
-import { graphemeBoundaries } from './graphemeBoundaries'
+import { graphemeBoundaries, pendingEmoji } from './graphemeBoundaries'
 
 export const STREAM_DISPLAY_INTERVAL_MS: number = 16
 
-let cachedText: string = ''
-let cachedEnds: number[] = []
-
-function graphemeEnds(text: string): number[] {
-  if (text === cachedText) return cachedEnds
-  const append = text.startsWith(cachedText)
-  // Only the trailing cluster can grow when more text arrives.
-  const keep = append ? Math.max(0, cachedEnds.length - 1) : 0
-  const start = keep > 0 ? cachedEnds[keep - 1] : 0
-  cachedEnds.length = keep
-  for (const end of graphemeBoundaries(text.substring(start))) {
-    cachedEnds.push(start + end)
-  }
-  cachedText = text
-  return cachedEnds
-}
+// Pace each burst over a short interval, independent of the screen refresh rate.
+const BURST_MS: number = 64
 
 export class StreamingDisplay {
   text: string = ''
-  private credit: number = 0
+  pending: boolean = false
+  private remainingMs: number = BURST_MS
 
   reset(): void {
     this.text = ''
-    this.credit = 0
+    this.pending = false
+    this.remainingMs = BURST_MS
   }
 
   advance(received: string, elapsedMs: number): string {
     if (!received.startsWith(this.text)) {
-      this.credit = 0
+      this.reset()
       this.text = received
       return this.text
     }
-    const ends = graphemeEnds(received)
-    let left = 0
-    let right = ends.length
-    while (left < right) {
-      const middle = Math.floor((left + right) / 2)
-      if (ends[middle] <= this.text.length) left = middle + 1
-      else right = middle
-    }
-    // Keep the trailing cluster until another boundary arrives or generation finishes.
-    const pending = Math.max(0, ends.length - 1 - left)
-    if (pending === 0) {
-      this.credit = 0
+    const tail = received.substring(this.text.length)
+    const ends = graphemeBoundaries(tail)
+    const lastStart = ends.length > 1 ? ends[ends.length - 2] : 0
+    const hold = pendingEmoji(tail.substring(lastStart))
+    const count = ends.length - (hold ? 1 : 0)
+    if (count <= 0) {
+      this.pending = false
       return this.text
     }
-    // Show the first complete cluster promptly, then spread bursts across frames.
-    if (this.text.length === 0) {
-      this.text = received.substring(0, ends[left])
-      return this.text
-    }
-    const rate = Math.max(24, pending * 1000 / 250)
-    this.credit = Math.min(4, this.credit + rate * Math.max(0, Math.min(elapsedMs, 32)) / 1000)
-    const step = Math.min(pending, Math.floor(this.credit))
-    if (step > 0) {
-      this.credit -= step
-      this.text = received.substring(0, ends[left + step - 1])
-    }
+    const elapsed = Math.max(1, elapsedMs)
+    if (!this.pending) this.remainingMs = BURST_MS
+    const step = Math.min(count, Math.max(1, Math.floor(count * elapsed / this.remainingMs)))
+    this.text = received.substring(0, this.text.length + ends[step - 1])
+    this.pending = step < count
+    this.remainingMs = Math.max(1, this.remainingMs - elapsed)
     return this.text
   }
 }

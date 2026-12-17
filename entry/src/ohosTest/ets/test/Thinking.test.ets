@@ -2,7 +2,6 @@ import { describe, expect, it } from '@ohos/hypium'
 import { GenerationResult } from '../../../main/ets/models/ChatTypes'
 import {
   finalAssistantAnswer,
-  sanitizeStreamingAssistantText,
   formatGenerationStatus,
   shouldIncludeAssistantInContext
 } from '../../../main/ets/utils/generationText'
@@ -31,7 +30,7 @@ export default function thinkingTest(): void {
         '示例：`<think>分析</think>`'
       ]
       samples.forEach((text: string) => {
-        expect(sanitizeStreamingAssistantText(text)).assertEqual(text)
+        expect(parseAssistantText(text, true).answer).assertEqual(text)
         expect(parseAssistantText(text).answer).assertEqual(text)
         const stopReasons: string[] = ['eos', 'max_tokens', 'user_stop']
         stopReasons.forEach((stopReason: string) => {

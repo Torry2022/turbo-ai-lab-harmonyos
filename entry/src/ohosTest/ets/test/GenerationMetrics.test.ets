@@ -36,12 +36,12 @@ export default function generationMetricsTest(): void {
 
     it('recordsOnlyModelContentAndKeepsTheFirstArrival', 0, () => {
       const first = new FirstModelOutput()
-      first.observe('  <thi', true, 100)
-      first.observe('nk>\n</think><|im_end|>助', true, 110)
-      first.observe('手：  ', true, 120)
+      first.observe('  <thi', 100)
+      first.observe('nk>\n</think><|im_end|', 110)
+      first.observe('>  ', 120)
       expect(first.elapsed(90) === undefined).assertTrue()
-      first.observe('你好', true, 130)
-      first.observe('世界', true, 140)
+      first.observe('你好', 130)
+      first.observe('世界', 140)
       expect(first.elapsed(90)).assertEqual(40)
     })
   })

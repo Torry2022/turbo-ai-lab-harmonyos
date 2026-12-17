@@ -6,6 +6,9 @@ const vm = require('node:vm');
 const ts = require(process.argv[2] || 'typescript');
 const source = fs.readFileSync(path.join(__dirname, '../entry/src/main/ets/components/ChatTab.ets'), 'utf8')
   .replace(/\r\n/g, '\n').replace('export struct ChatTab', 'export class ChatTab');
+const listEvents = source.slice(source.indexOf(".id('chat-messages')"), source.indexOf('.onWillScroll('));
+assert(!listEvents.includes('pauseChatAutoScroll()'), 'Touch without scrolling must preserve follow mode');
+assert(source.includes('onAnswerSelection: () => this.viewModel.pauseChatAutoScroll()'));
 const ast = ts.createSourceFile('ChatTab.ts', source, ts.ScriptTarget.Latest, true);
 const chat = ast.statements.find(ts.isClassDeclaration);
 const names = ['onChatWillScroll', 'updateChatAutoScroll'];

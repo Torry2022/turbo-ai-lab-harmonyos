@@ -1,7 +1,7 @@
 import { graphemeBoundaries } from './graphemeBoundaries'
 import { MarkdownSpan } from './markdown'
 
-export const STREAM_TEXT_FADE_MS: number = 180
+export const STREAM_TEXT_FADE_MS: number = 120
 
 interface TextBirth {
   start: number
@@ -23,20 +23,26 @@ function sliceSpan(span: MarkdownSpan, text: string): MarkdownSpan {
 // Keep timestamps only for the short, still-fading tail. Completed text stays a single span.
 export class StreamingTextFade {
   private text: string = ''
+  private lastClusterStart: number = 0
   private births: TextBirth[] = []
 
   update(text: string, streaming: boolean, now: number): void {
     this.births = this.births.filter((birth: TextBirth) => now - birth.time < STREAM_TEXT_FADE_MS)
     if (!streaming || !text.startsWith(this.text)) {
       this.births = []
+      this.lastClusterStart = text.length
     } else if (text.length > this.text.length) {
-      const start = this.text.length
-      let previous = start
+      // A combining mark can extend the last visible cluster. Keep it with its base.
+      const start = this.lastClusterStart
       const ends = graphemeBoundaries(text.substring(start))
-      ends.forEach((end: number, index: number) => {
-        this.births.push({ start: previous, end: start + end, time: now + Math.min(index * 8, 48) })
-        previous = start + end
-      })
+      const firstNew = start < this.text.length ? start + ends[0] : start
+      const last = this.births[this.births.length - 1]
+      if (last) last.end = firstNew
+      if (firstNew < text.length) {
+        // All text revealed on the same frame shares a single opacity.
+        this.births.push({ start: firstNew, end: text.length, time: now })
+      }
+      this.lastClusterStart = ends.length > 1 ? start + ends[ends.length - 2] : start
     }
     this.text = text
   }
@@ -62,7 +68,7 @@ export class StreamingTextFade {
         const stop = Math.min(end, birth.end)
         const progress = Math.min(1, Math.max(0, (now - birth.time) / STREAM_TEXT_FADE_MS))
         result.push({ span: sliceSpan(span, span.text.substring(start - offset, stop - offset)),
-          start, opacity: 1 - (1 - progress) * (1 - progress) })
+          start, opacity: 1 - 0.72 * (1 - progress) * (1 - progress) })
         cursor = stop
       })
       if (cursor < end) {

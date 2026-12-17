@@ -1,6 +1,5 @@
 import { setChatImages, ChatAnswerVersion, ChatContextOmission, ChatContextSelection, ChatMessage, ChatTurn, GenerationStopReason, PerfMetrics } from '../models/ChatTypes'
 import { nowTime } from '../utils/formatters'
-import { sanitizeAssistantText, sanitizeStreamingAssistantText } from '../utils/generationText'
 import { answerTextForContext, isLikelyIncompleteAssistantText, parseAssistantText } from '../utils/thinking'
 
 interface ChatContextPair {
@@ -275,14 +274,6 @@ export class ChatSession {
 
   composeChatTurns(systemPrompt: string, text: string, contextMessageLimit?: number): ChatTurn[] {
     return this.composeContext(systemPrompt, text, contextMessageLimit).turns
-  }
-
-  sanitizeAssistantText(text: string, stripLeadingSeparator: boolean = false): string {
-    return sanitizeAssistantText(text, stripLeadingSeparator)
-  }
-
-  sanitizeStreamingAssistantText(text: string, stripLeadingSeparator: boolean = false): string {
-    return sanitizeStreamingAssistantText(text, stripLeadingSeparator)
   }
 
   composeContext(systemPrompt: string, text: string, contextMessageLimit?: number,

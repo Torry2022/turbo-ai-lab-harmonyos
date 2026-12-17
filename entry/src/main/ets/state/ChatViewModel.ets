@@ -3171,7 +3171,7 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
         () => this.localBenchmarkCanceled, (message: string) => {
           this.localBenchmarkMessage = message
           this.notify()
-        }, this.shouldStripLeadingAssistantSeparator())
+        })
       if (result !== undefined && !this.localBenchmarkCanceled) {
         measured = true
         this.localBenchmarkResult = result
@@ -3921,7 +3921,6 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
     this.notifyAndScroll()
 
     settings.kvCacheScope = effectiveImage.length === 0 ? this.chatKvScope : undefined
-    const assistantOutputPrefix = this.expectedAssistantOutputPrefixForCurrentModel()
     const generation = this.generationWorkflow.run({
       execution,
       environment: { appVersion: this.appVersion, appVersionCode: this.appVersionCode,
@@ -3938,8 +3937,6 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
       imagePayload,
       maxNewTokens,
       settings,
-      assistantOutputPrefix,
-      stripLeadingAssistantSeparator: this.shouldStripLeadingAssistantSeparator(),
       preparedPrompt: effectiveImage.length === 0 ? prepared.input.prompt : undefined,
       requestedAt,
       clientTtftStartedAt
@@ -3994,7 +3991,7 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
       this.generating = false
       this.generationStopping = false
       this.refreshStats()
-      this.notifyAndScroll()
+      this.notifyAndMaybeScroll()
     })
     return true
   }
@@ -4249,7 +4246,7 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
         if (completed) return
         const receivedAt = monotonicNowMs()
         if (firstChunkAt === 0) firstChunkAt = receivedAt
-        firstModelOutput.observe(chunk, this.shouldStripLeadingAssistantSeparator(), receivedAt)
+        firstModelOutput.observe(chunk, receivedAt)
         outputTiming.observe(chunk, receivedAt, dispatchDelayMs)
         streamedChars += chunk.length
         onChunk(chunk)
@@ -4305,14 +4302,6 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
   private syncMessages(): void {
     this.messages = this.session.messages
     this.scheduleHistorySave()
-  }
-
-  private shouldStripLeadingAssistantSeparator(): boolean {
-    return false
-  }
-
-  private expectedAssistantOutputPrefixForCurrentModel(): string {
-    return ''
   }
 
   private loadThinkingSettings(): void {
@@ -4884,9 +4873,10 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
   }
 
   private handleStreamUpdate(assistantId: number, update: GenerationStreamUpdate): void {
+    if (this.streamDisplayMessageId !== assistantId) return
     this.session.updateMessage(assistantId, update.text)
     this.scheduleHistorySave()
-    if (this.streamDisplayMessageId !== assistantId || this.streamDisplayFramePending) return
+    if (this.streamDisplayFramePending) return
     this.streamDisplayUpdatedAt = Date.now()
     this.streamDisplayFramePending = true
     const serial = this.streamDisplaySerial
@@ -4902,10 +4892,11 @@ orderedSpecializedModels(profiles: ModelProfile[]): ModelProfile[] {
         this.streamingChars = received.length
         if (!this.generationStopping) this.setStatus(`正在生成... ${received.length} 字符`, 'neutral')
         this.messages = this.session.messages
-        this.notify()
+        this.notifyCallback()
         if (this.chatAutoScrollEnabled) this.scrollToBottom(true)
       }
-      this.postStreamFrame(frame)
+      this.streamDisplayFramePending = this.streamDisplay.pending
+      if (this.streamDisplayFramePending) this.postStreamFrame(frame)
     }
     this.postStreamFrame(frame)
   }

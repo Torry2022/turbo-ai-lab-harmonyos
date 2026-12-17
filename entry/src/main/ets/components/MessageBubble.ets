@@ -367,22 +367,27 @@ export struct MessageBubble {
   }
 
   private hasThinking(): boolean {
-    return parseAssistantText(this.message.content).hasThinking
+    return parseAssistantText(this.message.content, this.message.generationState === 'generating').hasThinking
   }
 
   private thinkingText(): string {
-    return parseAssistantText(this.message.content).thinking
+    return parseAssistantText(this.message.content, this.message.generationState === 'generating').thinking
   }
 
   private answerText(): string {
     if (this.message.role !== 'assistant') {
       return this.message.content
     }
-    return parseAssistantText(this.message.content).answer
+    return parseAssistantText(this.message.content, this.message.generationState === 'generating').answer
   }
 
-  private thinkingClosed(): boolean {
-    return parseAssistantText(this.message.content).thinkingClosed
+  private thinkingStatus(): string {
+    const state = this.message.generationState
+    const parts = parseAssistantText(this.message.content, state === 'generating')
+    if (parts.answer.length > 0 && !this.message.thinkingExpanded) return '已折叠'
+    if (parts.thinkingClosed) return '已完成'
+    if (state === 'generating') return '思考中'
+    return state === 'stopped' ? '已停止' : '未完成'
   }
 
   private showLinkToast(message: string): void {
@@ -627,10 +632,14 @@ export struct MessageBubble {
     .clip(true)
   }
 
+  private answerBlocks(): MarkdownBlock[] {
+    return parseLightMarkdown(this.selectionSnapshot || this.answerText() || '...', this.message.generationState === 'generating')
+  }
+
   @Builder
   private MarkdownContent() {
     Column({ space: 8 }) {
-      ForEach(parseLightMarkdown(this.selectionSnapshot || this.answerText() || '...'), (block: MarkdownBlock, blockIndex: number) => {
+      ForEach(this.answerBlocks(), (block: MarkdownBlock, blockIndex: number) => {
         this.MarkdownBlock(blockIndex)
       }, (block: MarkdownBlock, blockIndex: number) => `${blockIndex}:${block.type}`)
     }
@@ -638,7 +647,7 @@ export struct MessageBubble {
   }
 
   private markdownBlock(blockIndex: number): MarkdownBlock {
-    return parseLightMarkdown(this.selectionSnapshot || this.answerText() || '...')[blockIndex] ??
+    return this.answerBlocks()[blockIndex] ??
       { type: 'paragraph', text: '', items: [], language: '' }
   }
 
@@ -689,7 +698,7 @@ export struct MessageBubble {
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_thinking'))
           .layoutWeight(1)
-        Text(this.answerText().length > 0 && !this.message.thinkingExpanded ? '已折叠' : (this.thinkingClosed() ? '已完成' : '思考中'))
+        Text(this.thinkingStatus())
           .fontSize(11)
           .fontColor($r('app.color.text_thinking_meta'))
       }

@@ -17,67 +17,51 @@ function rememberAssistantText(content: string, parts: AssistantTextParts): Assi
   return parts
 }
 
-export function parseAssistantText(content: string): AssistantTextParts {
-  const cached = assistantTextCache.get(content)
-  if (cached !== undefined) {
-    return cached
+// Keep at most one growing prefix out of the completed-message cache.
+let streamingContent: string = ''
+let streamingParts: AssistantTextParts | undefined = undefined
+
+export function parseAssistantText(content: string, streaming: boolean = false): AssistantTextParts {
+  if (streaming) {
+    if (streamingParts !== undefined && streamingContent === content) return streamingParts
+    streamingContent = content
+    streamingParts = parseAssistantTextUncached(content, true)
+    return streamingParts
   }
-  return rememberAssistantText(content, parseAssistantTextUncached(content))
+  const cached = assistantTextCache.get(content)
+  if (cached !== undefined) return cached
+  return rememberAssistantText(content, parseAssistantTextUncached(content, false))
 }
 
-function parseAssistantTextUncached(content: string): AssistantTextParts {
-  const normalizedContent = content
+function parseAssistantTextUncached(content: string, streaming: boolean): AssistantTextParts {
   const openTag = '<think>'
   const closeTag = '</think>'
-  // A thinking block is a response prefix. Tags in prose and code are literal text.
-  const prefixLength = normalizedContent.length - normalizedContent.trimStart().length
-  const openIndex = normalizedContent.startsWith(openTag, prefixLength) ? prefixLength : -1
-  if (openIndex < 0) {
-    return {
-      hasThinking: false,
-      thinking: '',
-      answer: normalizedContent,
-      thinkingClosed: false
-    }
+  const trimmed = content.trimStart()
+  // Until the first non-space prefix is known, even whitespace could belong to a control tag.
+  if (!trimmed.startsWith(openTag)) {
+    const pending = streaming && openTag.startsWith(trimmed)
+    return { hasThinking: false, thinking: '', answer: pending ? '' : content, thinkingClosed: false }
   }
-
-  const before = normalizedContent.substring(0, openIndex).trim()
-  const afterOpen = normalizedContent.substring(openIndex + openTag.length)
-  const closeIndex = afterOpen.indexOf(closeTag)
-  if (closeIndex < 0) {
-    return {
-      hasThinking: true,
-      thinking: afterOpen.trim(),
-      answer: before,
-      thinkingClosed: false
-    }
+  const body = trimmed.substring(openTag.length)
+  const close = body.indexOf(closeTag)
+  if (close < 0) {
+    // Defer a possible delimiter only while more text can arrive. Never discard a literal suffix.
+    const start = streaming ? body.lastIndexOf('<') : -1
+    const partial = start >= 0 && closeTag.startsWith(body.substring(start))
+    const thinking = (partial ? body.substring(0, start) : body).trim()
+    return { hasThinking: !streaming || thinking.length > 0, thinking, answer: '', thinkingClosed: false }
   }
-
-  const thinking = afterOpen.substring(0, closeIndex).trim()
-  const answer = afterOpen.substring(closeIndex + closeTag.length)
-  if (thinking.length <= 0) {
-    return {
-      hasThinking: false,
-      thinking: '',
-      answer,
-      thinkingClosed: false
-    }
-  }
-
+  const thinking = body.substring(0, close).trim()
   return {
-    hasThinking: true,
+    hasThinking: thinking.length > 0,
     thinking,
-    answer,
-    thinkingClosed: true
+    answer: body.substring(close + closeTag.length),
+    thinkingClosed: thinking.length > 0
   }
 }
 
 export function answerTextForContext(content: string): string {
-  const parts = parseAssistantText(content)
-  if (!parts.hasThinking) {
-    return content
-  }
-  return parts.answer
+  return parseAssistantText(content).answer
 }
 
 export function isLikelyIncompleteAssistantText(content: string): boolean {

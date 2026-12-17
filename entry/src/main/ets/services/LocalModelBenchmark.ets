@@ -170,7 +170,7 @@ export class LocalModelBenchmark {
   }
 
   async run(native: NativeInferenceService, supportsThinking: boolean, canceled: () => boolean,
-    reportProgress: (message: string) => void, stripLeadingSeparator: boolean = false): Promise<LocalBenchmarkResult | undefined> {
+    reportProgress: (message: string) => void): Promise<LocalBenchmarkResult | undefined> {
     const settings: GenerationSettings = {
       thinkingEnabled: supportsThinking ? false : undefined,
       temperature: 0.1, topP: 1, topK: 1, repetitionPenalty: 1,
@@ -197,7 +197,7 @@ export class LocalModelBenchmark {
         try {
           const startedAt = monotonicNowMs()
           const result = await native.generateText(prompt, LOCAL_BENCHMARK_OUTPUT_LIMIT, settings, (chunk: string) => {
-            firstModelOutput.observe(chunk, stripLeadingSeparator)
+            firstModelOutput.observe(chunk)
           }, request)
           const requestTotalMs = monotonicNowMs() - startedAt
           const firstOutputMs = firstModelOutput.elapsed(startedAt)

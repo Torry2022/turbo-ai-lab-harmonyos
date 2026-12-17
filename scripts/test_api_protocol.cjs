@@ -39,7 +39,8 @@ async function request(responses, stream, stopReason, options = {}, extraResult 
       captured = _request;
       if (stopReason === 'image_error') { const error = new Error('invalid image'); error.name = 'InvalidImageError'; throw error; }
       const result = { text: '部分回答', generatedTokens: 3, stopReason, ...extraResult };
-      generated = true; onChunk(result.text.substring(0, 2));
+      generated = true;
+      for (const piece of extraResult.chunks ?? [result.text.substring(0, 2)]) onChunk(piece);
       return result;
     },
     onRequestState: () => {}, onLog: (_level, message) => logs.push(message)
@@ -56,6 +57,25 @@ async function request(responses, stream, stopReason, options = {}, extraResult 
   return { response, events, output: output.join(''), generated, captured, logs };
 }
 (async () => {
+  for (const [text, expected, reasoning = ''] of [
+    ['\n<think>分析</think>答案', '答案', '分析'], ['<think>\n</think>答案', '答案'],
+    ['\n普通文本 <think>代码</think>', '\n普通文本 <think>代码</think>'],
+    ['<think>未完成</thi', '', '未完成</thi'], ['说明：</thi', '说明：</thi'],
+    ['<third>', '<third>'], ['\n  ', '\n  ']
+  ]) {
+    for (const chunks of [[text], [...text], [text.slice(0, 1), text.slice(1)]]) {
+      const chat = await request(false, true, 'eos', {}, { text, chunks });
+      const plain = await request(false, false, 'eos', {}, { text, chunks });
+      const responses = await request(true, true, 'eos', {}, { text, chunks });
+      assert.equal(chat.events.map(e => e.choices[0].delta.content).join(''), expected);
+      assert.equal(plain.response.body.choices[0].message.content, expected);
+      assert.equal(responses.events.filter(e => e.type === 'response.output_text.delta').map(e => e.delta).join(''), expected);
+      assert.equal(chat.events.map(e => e.choices[0].delta.reasoning_content).join(''), reasoning);
+      assert.equal(plain.response.body.choices[0].message.reasoning_content ?? '', reasoning);
+      assert.equal(responses.events.filter(e => e.type === 'response.reasoning_text.delta').map(e => e.delta).join(''), reasoning);
+    }
+  }
+
   for (const reason of ['eos', 'max_tokens', 'user_stop', 'timeout', 'internal_error', 'unknown']) {
     for (const stream of [false, true]) {
       const actual = await request(true, stream, reason);
@@ -146,10 +166,12 @@ async function request(responses, stream, stopReason, options = {}, extraResult 
     }
   }
   for (const closed of [false, true]) {
-    const text = closed ? '<think>分析</think>答案' : '<think>未结束的分析';
-    const actual = await request(true, true, 'max_tokens', {}, { text, inputTokens: 17 });
+    const text = closed ? '<think>分析</think>答案' : '<think>未结束的分析</thi';
+    const actual = await request(true, true, 'max_tokens', {}, { text, chunks: [...text], inputTokens: 17 });
     const final = actual.events.find(event => event.type === 'response.incomplete').response;
     const reasoning = final.output.find(item => item.type === 'reasoning');
+    assert.equal(reasoning.content[0].text, closed ? '分析' : '未结束的分析</thi');
+    assert.equal(actual.events.filter(e => e.type === 'response.reasoning_text.delta').map(e => e.delta).join(''), reasoning.content[0].text);
     assert.equal(reasoning.status, closed ? 'completed' : 'incomplete');
     assert.equal(final.usage, null);
     const reasoningDone = actual.events.find(event => event.type === 'response.output_item.done' && event.item.type === 'reasoning');

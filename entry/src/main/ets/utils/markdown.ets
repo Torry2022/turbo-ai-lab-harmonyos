@@ -99,6 +99,9 @@ const INLINE_MARKDOWN_CACHE_LIMIT: number = 360
 const BLOCK_MARKDOWN_CACHE_LIMIT: number = 160
 const inlineMarkdownCache: Map<string, MarkdownSpan[]> = new Map()
 const blockMarkdownCache: Map<string, MarkdownBlock[]> = new Map()
+// Reuse one growing answer without filling the history cache with its earlier prefixes.
+let streamingBlockText: string | undefined = undefined
+let streamingBlocks: MarkdownBlock[] = []
 
 function rememberInlineMarkdown(text: string, spans: MarkdownSpan[]): MarkdownSpan[] {
   if (inlineMarkdownCache.size >= INLINE_MARKDOWN_CACHE_LIMIT) {
@@ -448,7 +451,8 @@ function parseInlineMarkdownUncached(text: string, streaming: boolean): Markdown
   return mergeAdjacentSpans(spans.filter((span: MarkdownSpan) => span.text.length > 0))
 }
 
-export function parseLightMarkdown(content: string): MarkdownBlock[] {
+export function parseLightMarkdown(content: string, streaming: boolean = false): MarkdownBlock[] {
+  if (streaming && content === streamingBlockText) return streamingBlocks
   const cached = blockMarkdownCache.get(content)
   if (cached !== undefined) {
     return cached
@@ -471,6 +475,11 @@ export function parseLightMarkdown(content: string): MarkdownBlock[] {
     match = pattern.exec(normalized)
   }
   blocks.push(...parseLightMarkdownUncached(normalized.slice(start)))
+  if (streaming) {
+    streamingBlockText = content
+    streamingBlocks = blocks
+    return blocks
+  }
   return rememberBlockMarkdown(content, blocks)
 }
 

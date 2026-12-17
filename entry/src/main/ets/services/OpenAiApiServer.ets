@@ -1582,46 +1582,12 @@ export function formatApiDecision(request: PreparedApiDecision, raw: string, mod
 }
 
 export function splitApiOutput(rawText: string, finalValue: boolean): ApiReasoningOutput {
-  const normalized = rawText
-  const trimmedStart = normalized.trimStart()
-  if (!finalValue && trimmedStart.length > 0 && '<think>'.startsWith(trimmedStart)) {
-    return { reasoning: '', answer: '' }
-  }
-  const openTag = '<think>'
-  const closeTag = '</think>'
-  const prefixLength = normalized.length - trimmedStart.length
-  const openIndex = normalized.startsWith(openTag, prefixLength) ? prefixLength : -1
-  if (openIndex >= 0) {
-    const afterOpen = normalized.substring(openIndex + openTag.length)
-    if (afterOpen.indexOf(closeTag) < 0) {
-      return {
-        reasoning: withoutPartialSuffix(afterOpen, closeTag).trim(),
-        answer: normalized.substring(0, openIndex).trim()
-      }
-    }
-  }
-  const parts = parseAssistantText(normalized)
-  if (parts.hasThinking) {
-    return { reasoning: parts.thinking, answer: parts.answer }
-  }
-  return {
-    reasoning: '',
-    answer: normalized
-  }
+  const parts = parseAssistantText(rawText, !finalValue)
+  return { reasoning: parts.thinking, answer: parts.answer }
 }
 
 export function visibleAnswer(rawText: string, finalValue: boolean): string {
   return splitApiOutput(rawText, finalValue).answer
-}
-
-function withoutPartialSuffix(value: string, marker: string): string {
-  const maxLength = Math.min(value.length, marker.length - 1)
-  for (let length = maxLength; length > 0; length--) {
-    if (marker.startsWith(value.substring(value.length - length))) {
-      return value.substring(0, value.length - length)
-    }
-  }
-  return value
 }
 
 function parseHttpRequest(buffer: string): ParsedHttpRequest | undefined {

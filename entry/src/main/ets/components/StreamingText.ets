@@ -1,6 +1,6 @@
 import { FormulaImage, formulaInk, mathRenderer } from '../services/MathRenderer'
 import { formulaSelectionOffset } from '../utils/markdown'
-import { ColorMetrics, LengthMetrics } from '@kit.ArkUI'
+import { ColorMetrics, FrameCallback, LengthMetrics } from '@kit.ArkUI'
 import { MarkdownSpan, parseInlineMarkdown, parseMathText } from '../utils/markdown'
 import { FadingMarkdownSpan, StreamingTextFade } from '../utils/streamingTextFade'
 
@@ -22,14 +22,16 @@ export struct StreamingText {
   private formulaRevision: number = 0
   @State private parts: FadingMarkdownSpan[] = []
   private fade: StreamingTextFade = new StreamingTextFade()
-  private fadeTimer: number = -1
+  private fadeFramePending: boolean = false
+  private fadeRevision: number = 0
+  private spans: MarkdownSpan[] = []
 
   aboutToAppear(): void {
     this.updateText()
   }
 
   aboutToDisappear(): void {
-    this.stopFadeTimer()
+    this.cancelFade()
   }
 
   private inlineSpans(): MarkdownSpan[] {
@@ -37,26 +39,32 @@ export struct StreamingText {
   }
 
   private updateText(): void {
+    this.spans = this.inlineSpans()
     this.updateFormulas()
     const now = Date.now()
-    const plain = this.inlineSpans().map((span: MarkdownSpan) => span.text).join('')
+    const plain = this.spans.map((span: MarkdownSpan) => span.text).join('')
     this.fade.update(plain, this.streaming, now)
-    this.parts = this.fade.spans(this.inlineSpans(), now)
+    this.paintFade(now)
+  }
+
+  private paintFade(now: number): void {
+    this.parts = this.fade.spans(this.spans, now)
     if (!this.fade.active(now)) {
-      this.stopFadeTimer()
+      this.cancelFade()
       return
     }
-    if (this.fadeTimer >= 0) return
-    // Only this native Text's colors change between text commits. Markdown is cached.
-    this.fadeTimer = setInterval(() => {
-      const now = Date.now()
-      this.parts = this.fade.spans(this.inlineSpans(), now)
-      if (!this.fade.active(now)) this.stopFadeTimer()
-    }, 16)
+    if (this.fadeFramePending) return
+    this.fadeFramePending = true
+    const revision = this.fadeRevision
+    this.getUIContext().postFrameCallback(new TextFadeFrame(() => {
+      if (revision !== this.fadeRevision) return
+      this.fadeFramePending = false
+      this.paintFade(Date.now())
+    }))
   }
 
   private updateFormulas(): void {
-    const sources = this.inlineSpans().filter((span: MarkdownSpan) => span.math !== undefined)
+    const sources = this.spans.filter((span: MarkdownSpan) => span.math !== undefined)
     const revision = ++this.formulaRevision
     if (sources.length === 0) { this.formulas = new Map(); return }
     const color = formulaInk(this.color)
@@ -95,9 +103,9 @@ export struct StreamingText {
       this.parts.map((_part: FadingMarkdownSpan, index: number) => this.formulaAt(index) !== undefined), offset)
   }
 
-  private stopFadeTimer(): void {
-    if (this.fadeTimer >= 0) clearInterval(this.fadeTimer)
-    this.fadeTimer = -1
+  private cancelFade(): void {
+    this.fadeRevision++
+    this.fadeFramePending = false
   }
 
   private spanColor(part: FadingMarkdownSpan): ResourceColor {
@@ -150,5 +158,18 @@ export struct StreamingText {
     .fontSize(this.textSize)
     .lineHeight(this.textLineHeight)
     .textAlign(TextAlign.Start)
+  }
+}
+
+class TextFadeFrame extends FrameCallback {
+  private callback: () => void
+
+  constructor(callback: () => void) {
+    super()
+    this.callback = callback
+  }
+
+  onFrame(_timeNs: number): void {
+    this.callback()
   }
 }

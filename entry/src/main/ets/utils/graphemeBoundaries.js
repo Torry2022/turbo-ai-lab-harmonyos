@@ -6,3 +6,8 @@ export function graphemeBoundaries(text) {
   for (const part of segmenter.segment(text)) ends.push(part.index + part.segment.length);
   return ends;
 }
+
+// Emoji modifiers, flags and ZWJ sequences can arrive in separate native writes.
+export function pendingEmoji(cluster) {
+  return /[\p{Extended_Pictographic}\p{Regional_Indicator}\u200d]/u.test(cluster);
+}

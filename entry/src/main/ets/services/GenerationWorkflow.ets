@@ -11,11 +11,9 @@ import {
   PerfMetrics
 } from '../models/ChatTypes'
 import {
-  applyAssistantOutputPrefix,
   calculatePerfMetrics,
   finalAssistantAnswer,
   formatGenerationStatus,
-  sanitizeStreamingAssistantText,
   shouldIncludeAssistantInContext
 } from '../utils/generationText'
 import { ImagePayloadService } from './ImagePayloadService'
@@ -30,8 +28,6 @@ export interface GenerationWorkflowRequest {
   imagePayload?: ImagePayload | ImagePayload[]
   maxNewTokens: number
   settings: GenerationSettings
-  assistantOutputPrefix: string
-  stripLeadingAssistantSeparator: boolean
   preparedPrompt?: string
   requestedAt?: number
   clientTtftStartedAt?: number
@@ -92,16 +88,12 @@ export class GenerationWorkflow {
       }
       const receivedAt = monotonicNowMs()
       if (firstChunkAt <= 0) firstChunkAt = receivedAt
-      firstModelOutput.observe(chunk, request.stripLeadingAssistantSeparator, receivedAt)
+      firstModelOutput.observe(chunk, receivedAt)
       outputTiming.observe(chunk, receivedAt, dispatchDelayMs)
       streamedText += chunk
-      const displayText = sanitizeStreamingAssistantText(
-        applyAssistantOutputPrefix(streamedText, request.assistantOutputPrefix),
-        request.stripLeadingAssistantSeparator
-      )
       callbacks.onStream({
-        text: displayText,
-        characterCount: displayText.length
+        text: streamedText,
+        characterCount: streamedText.length
       })
     }
 
@@ -148,11 +140,7 @@ export class GenerationWorkflow {
     }
 
     const generationFinishedAt = monotonicNowMs()
-    const answer = finalAssistantAnswer(
-      result,
-      request.assistantOutputPrefix,
-      request.stripLeadingAssistantSeparator
-    )
+    const answer = finalAssistantAnswer(result)
     const includeInContext = shouldIncludeAssistantInContext(answer, result)
     const perfMetrics = calculatePerfMetrics(
       firstChunkAt,

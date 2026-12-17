@@ -593,13 +593,6 @@ export struct ChatTab {
       .divider({ strokeWidth: 0 })
       .scrollBar(BarState.Off)
       .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
-      .onTouch((event: TouchEvent) => {
-        if (event.type === TouchType.Down) {
-          this.keepChatBottomOnResize = false
-          this.chatUserScrolling = false
-          this.viewModel.pauseChatAutoScroll()
-        }
-      })
       .onWillScroll((offset: number, _state: ScrollState, source: ScrollSource) => {
         this.onChatWillScroll(offset, source)
       })

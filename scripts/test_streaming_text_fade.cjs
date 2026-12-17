@@ -19,11 +19,21 @@ const { StreamingTextFade, STREAM_TEXT_FADE_MS } = load('streamingTextFade');
 const { parseInlineMarkdown } = load('markdown');
 const { graphemeBoundaries } = load('graphemeBoundaries');
 const plain = text => [{ text, bold: false }];
+const grouped = new StreamingTextFade();
+const batch = '字'.repeat(1000) + 'e';
+grouped.update(batch, true, 0);
+assert.equal(grouped.spans(plain(batch), 0).length, 1);
+for (const now of [16, 250]) {
+  const state = new StreamingTextFade();
+  state.update('e', true, 0);
+  state.update('e\u0301好', true, now);
+  assert.equal(state.spans(plain('e\u0301好'), now)[0].span.text, 'e\u0301');
+}
 const fade = new StreamingTextFade();
 fade.update('你好', true, 1000);
 assert(fade.active(1000));
 assert.equal(fade.spans(plain('你好'), 1000).map(part => part.span.text).join(''), '你好');
-assert.equal(fade.spans(plain('你好'), 1000)[0].opacity, 0);
+assert(fade.spans(plain('你好'), 1000)[0].opacity > 0);
 assert(fade.spans(plain('你好'), 1090)[0].opacity > 0.5);
 assert(fade.spans(plain('你好'), 1090)[0].opacity < 1);
 assert(!fade.active(1000 + STREAM_TEXT_FADE_MS + 48));
@@ -32,7 +42,7 @@ fade.update('你好世界', true, 1400);
 const appended = fade.spans(plain('你好世界'), 1400);
 assert.equal(appended[0].span.text, '你好');
 assert.equal(appended[0].opacity, 1, 'Old text must not replay its fade');
-assert.equal(appended[1].opacity, 0);
+assert(appended[1].opacity > 0 && appended[1].opacity < 1);
 fade.update('你好世界', false, 1401);
 assert(!fade.active(1401), 'Completion, stop, failure and selection flush the fade');
 assert(fade.spans(plain('你好世界'), 1401).every(part => part.opacity === 1));
@@ -84,7 +94,7 @@ for (const source of ['2 * 3 = 6', 'value*pointer', '这是普通文本', '`**�
 const component = fs.readFileSync(path.join(root, 'components/StreamingText.ets'), 'utf8').replace(/\r\n/g, '\n');
 assert(component.includes('.copyOption(CopyOptions.LocalDevice)'));
 assert(component.includes('.textSelectable(TextSelectableMode.SELECTABLE_FOCUSABLE)'));
-assert(component.includes('aboutToDisappear(): void {\n    this.stopFadeTimer()'));
+assert(component.includes('aboutToDisappear(): void {\n    this.cancelFade()'));
 assert(!component.includes('notifyAndMaybeScroll'), 'Paint ticks stay local to the native Text');
 const bubble = fs.readFileSync(path.join(root, 'components/MessageBubble.ets'), 'utf8').replace(/\r\n/g, '\n');
 assert(bubble.includes('`${blockIndex}:${block.type}`'), 'Growing blocks retain their native nodes');
@@ -97,24 +107,21 @@ const instanceSource = component.slice(component.indexOf('export struct Streamin
   .replace(/@StorageProp\('[^']*'\)|@Prop|@State|@Watch\('[^']*'\)/g, '') + '}';
 const context = { exports: {}, StreamingTextFade, parseInlineMarkdown, parseMathText: load('markdown').parseMathText,
   $r: name => name, Date: { now: () => now },
-  setInterval: (callback, interval) => {
-    assert.equal(interval, 16);
-    assert.equal(tick, null);
-    tick = callback;
-    return 1;
-  },
-  clearInterval: () => { tick = null; } };
+  TextFadeFrame: class { constructor(cb) { this.callback = cb; } } };
 vm.runInNewContext(ts.transpileModule(instanceSource, { compilerOptions }).outputText, context);
 const nativeText = new context.exports.StreamingText();
+nativeText.getUIContext = () => ({ postFrameCallback(frame) { assert.equal(tick, null); tick = frame.callback; } });
+function step() { const cb = tick; tick = null; cb(); }
 nativeText.text = '实机前的颜色动画回归';
 nativeText.streaming = true;
 nativeText.aboutToAppear();
 assert(tick);
-assert.equal(nativeText.parts[0].opacity, 0);
-now += 90; tick();
+assert(nativeText.parts[0].opacity > 0);
+now += 90; step();
 assert(nativeText.parts[0].opacity > 0 && nativeText.parts[0].opacity < 1);
 nativeText.streaming = false;
 nativeText.updateText();
+step();
 assert.equal(tick, null);
 assert(nativeText.parts.every(part => part.opacity === 1));
 nativeText.text += '再次生成';
@@ -122,6 +129,7 @@ nativeText.streaming = true;
 nativeText.updateText();
 assert(tick);
 nativeText.aboutToDisappear();
+step();
 assert.equal(tick, null, 'Unmounting cannot leave a paint timer running');
 console.log('PASS incremental text fade, stable prefixes, Unicode, Markdown, terminal flush and native selection');
 const formulaSource = String.raw`\sum_{i=1}^n x_i`;

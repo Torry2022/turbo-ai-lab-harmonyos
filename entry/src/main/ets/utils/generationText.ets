@@ -2,34 +2,8 @@ import { GenerationResult, PerfMetrics } from '../models/ChatTypes'
 import { CLIENT_TTFT_METHOD } from './clientTtft'
 import { answerTextForContext, isLikelyIncompleteAssistantText } from './thinking'
 
-export function sanitizeAssistantText(text: string, stripLeadingSeparator: boolean = false): string {
-  return stripLeadingSeparator ? stripLeadingAssistantSeparator(text) : text
-}
-
-export function sanitizeStreamingAssistantText(text: string, stripLeadingSeparator: boolean = false): string {
-  return sanitizeAssistantText(text, stripLeadingSeparator)
-}
-
-export function applyAssistantOutputPrefix(text: string, prefix: string): string {
-  if (prefix.length <= 0 || text.length <= 0) {
-    return text
-  }
-  const trimmedStart = text.trimStart()
-  if (trimmedStart.startsWith('<think>') || '<think>'.startsWith(trimmedStart)) {
-    return text
-  }
-  return `${prefix}${text}`
-}
-
-export function finalAssistantAnswer(
-  result: GenerationResult,
-  assistantOutputPrefix: string = '',
-  stripLeadingSeparator: boolean = false
-): string {
-  return sanitizeAssistantText(
-    applyAssistantOutputPrefix(result.text, assistantOutputPrefix),
-    stripLeadingSeparator
-  )
+export function finalAssistantAnswer(result: GenerationResult): string {
+  return result.text
 }
 
 export function shouldIncludeAssistantInContext(answer: string, result: GenerationResult): boolean {
@@ -93,8 +67,4 @@ export function formatPerfMetrics(metrics: PerfMetrics): string {
   const speed = metrics.tokensPerSec === undefined || metrics.tokensPerSec <= 0 ? '' :
     approximate + metrics.tokensPerSec + ' tok/s'
   return [first, speed, approximate + metrics.tokens + ' tokens'].filter((value: string) => value.length > 0).join('，')
-}
-
-function stripLeadingAssistantSeparator(text: string): string {
-  return text.replace(/^(assistant|助手)?\s*[:：]\s*/, '').trim()
 }

@@ -13,7 +13,7 @@ export class FirstModelOutput {
   private pending: string = ''
   private firstAt?: number
 
-  observe(chunk: string, stripLeadingSeparator: boolean = false, observedAt?: number): void {
+  observe(chunk: string, observedAt?: number): void {
     if (this.firstAt !== undefined || chunk.length === 0) return
     const receivedAt = observedAt ?? monotonicNowMs()
     this.pending = (this.pending + chunk).trimStart()
@@ -31,14 +31,6 @@ export class FirstModelOutput {
           continue
         }
         if (/^<\|[a-zA-Z0-9_]*\|?$/.test(this.pending)) return
-      }
-      if (stripLeadingSeparator) {
-        const separator = this.pending.match(/^(assistant|助手)?\s*[:：]\s*/)
-        if (separator !== null) {
-          this.pending = this.pending.slice(separator[0].length).trimStart()
-          continue
-        }
-        if (['assistant', '助手'].some(role => role.startsWith(this.pending.trimEnd()))) return
       }
       this.firstAt = receivedAt
       this.pending = ''

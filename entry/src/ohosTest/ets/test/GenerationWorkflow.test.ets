@@ -36,9 +36,7 @@ function request(): GenerationWorkflowRequest {
     imageUri: '',
     maxNewTokens: 16,
     settings: { temperature: 0.7, topP: 0.8, topK: 20, repetitionPenalty: 1.05,
-      frequencyPenalty: 0, presencePenalty: 0, penaltyWindow: 64 },
-    assistantOutputPrefix: '',
-    stripLeadingAssistantSeparator: false
+      frequencyPenalty: 0, presencePenalty: 0, penaltyWindow: 64 }
   }
 }
 
