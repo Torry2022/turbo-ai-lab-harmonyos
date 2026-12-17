@@ -16,6 +16,21 @@ assert.deepEqual(maths('**公式 $x^2$**'), ['x^2']);
 assert(inline('**公式 $x^2$**').every(s => s.bold));
 assert.deepEqual(maths('`$x^2$` 和 `\\(x\\)`'), []);
 assert.deepEqual(maths('价格 $20 和 $30，转义 \\$x$'), []);
+const spaced = '首项 $ a $，通项 $ a_n = a + (n-1)d $。';
+assert.deepEqual(maths(spaced), ['a', 'a_n = a + (n-1)d']);
+for (const spans of [inline(spaced, true), context.exports.parseMathText(spaced)]) {
+  assert.equal(spans.map(s => s.text).join(''), spaced);
+  assert.deepEqual(Array.from(spans.filter(s => s.math), s => s.math), ['a', 'a_n = a + (n-1)d']);
+}
+assert.deepEqual(maths('$ x$ 和 $y $ 以及 $ 5 - 2 $'), ['x','y','5 - 2']);
+assert.deepEqual(maths('价格 $ 20 和 $ 30，税费 $ 5 + $ 10'), []);
+assert.deepEqual(maths('$ 3.14 $ 和 $ a $'), ['a']);
+assert.deepEqual(maths('价格 $ 20，公式 $ a $'), ['a']);
+assert.deepEqual(maths('$   $、$ 3.14 $、$\nx $、$ a '), []);
+assert.deepEqual(maths('费用 $ 20/月 或 $ 30/月'), []);
+assert.deepEqual(maths('Budget $ 5.00/person, $ 30/group'), []);
+assert.deepEqual(maths('预算 $ 20 $x$'), ['x']);
+assert.deepEqual(maths('费用 $ 5/人，求 $ 2/x + 1 $'), ['2/x + 1']);
 assert.deepEqual(maths('未完成 $x^{n+1'), []);
 assert.equal(inline('未完成 $x^{n+1', true).map(s => s.text).join(''), '未完成 $x^{n+1');
 assert.deepEqual(maths('$x_i$、$x^n$'), ['x_i', 'x^n']);
@@ -60,7 +75,7 @@ function load(relative) {
 (async () => {
   const share = load('utils/chatShare');
   const formulas = load('services/ShareFormulas');
-  const table = blocks('| 名称 | 表达式 |\n| --- | --- |\n| $x$ | $x$ |')[0];
+  const table = blocks('| 名称 | 表达式 |\n| --- | --- |\n| $ x $ | $x$ |')[0];
   const turn = {id: 1, index: 0, blocks: [table], thinking: '', question: {}, reply: {}, order: 1};
   const width = await formulas.prepareShareFormulas([turn], false, false);
   const layout = share.planChatShare([turn], false, false, false,

@@ -25,10 +25,21 @@ export function findInlineFormula(text: string, from: number): InlineFormula | u
     let end = text.indexOf(close, start + opening)
     while (end >= 0 && escaped(text, end)) end = text.indexOf(close, end + close.length)
     if (end < 0) continue
-    const source = text.slice(start + opening, end)
-    if (!source.trim() || (!display && source.includes('\n')) || (dollar &&
-      (/^\s|\s$/.test(source) || /^\d[\d,.]*$/.test(source) || (/^\d[\d,.]*(?:\s|[，。元])/.test(source) && !/[=+*/^_<>]|\\[A-Za-z]/.test(source)) || /\d/.test(text[end + 1] ?? '')))) continue
-    return { start, end: end + close.length, source, display }
+    const raw = text.slice(start + opening, end)
+    const trimmed = raw.trim()
+    if (!trimmed || (!display && raw.includes('\n'))) continue
+    if (dollar) {
+      if (/\d/.test(text[end + 1] ?? '') || /^[，、。；：,.!?]+$/.test(trimmed)) continue
+      // A price may precede another price or an actual formula on the same line.
+      if (/^\d[\d,.]*\s*\/\s*\p{L}+(?:\s+\p{L}|[，。；,;])/u.test(trimmed)) continue
+      if (/^\d[\d,.]*$/.test(trimmed)) {
+        if (!/\s$/.test(raw) || (/^\s/.test(raw) && /\s/.test(text[end + 1] ?? ''))) start = end
+        continue
+      }
+      if (/^\d[\d,.]*(?:\s|[，。元])/.test(trimmed) &&
+        (!/[=+*/^_<>-]|\\[A-Za-z]/.test(trimmed) || /[=+*/^-]$/.test(trimmed))) continue
+    }
+    return { start, end: end + close.length, source: dollar ? trimmed : raw, display }
   }
   return undefined
 }
