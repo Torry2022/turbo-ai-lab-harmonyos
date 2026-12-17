@@ -52,6 +52,12 @@ The project can serve as a development and integration reference for local AI ap
 
 ## Recent Highlights
 
+### v2.6.4 — Streaming replies, inline math and chat titles
+
+- **Streaming replies.** Scroll up while a reply is streaming to read earlier messages without losing your place. If generation stops during reasoning, you can still read the partial reasoning. Follow-up questions skip that unfinished turn.
+- **Inline math.** Chat and shared images now render formulas with spaces inside the dollar signs, such as `$ x^2 $`. Dollar prices in the same paragraph stay in plain text.
+- **Chat titles.** Automatic titles use only your first question, so the answer no longer influences the title. If the model returns only a calculation result, the question preview stays in place.
+
 ### v2.6.3 — Chat drafts, model loading and monitoring
 
 - **Chat drafts.** Each conversation keeps its unsent text and images when you switch chats or models while the app is running. You can start typing the next question as soon as you send one. When you resend a question, your edits are preserved if the input exceeds the context window or you cancel before generation starts.
